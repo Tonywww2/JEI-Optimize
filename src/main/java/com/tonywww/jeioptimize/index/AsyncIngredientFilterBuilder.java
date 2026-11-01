@@ -47,6 +47,28 @@ public final class AsyncIngredientFilterBuilder {
         long generation,
         ElementPrefixParser parser
     ) {
+        return buildBudgetedAsync(elements, visibilityRule(ingredientVisibility), search,
+            elementAppender, requestedChunkSize, generation, parser);
+    }
+
+    /** The plain ingredient-visibility rule, for JEI builds that have no type-level hiding. */
+    public static HiddenStateUpdater visibilityRule(IIngredientVisibility ingredientVisibility) {
+        return element -> updateHiddenState(element, ingredientVisibility);
+    }
+
+    /**
+     * Uses the filter's own hidden-state rule. Newer JEI builds also hide whole ingredient types, which a
+     * plain {@link IIngredientVisibility} check would undo.
+     */
+    public static CompletableFuture<IElementSearch> buildBudgetedAsync(
+        List<? extends IListElementInfo<?>> elements,
+        HiddenStateUpdater hiddenStateUpdater,
+        IElementSearch search,
+        ElementAppender elementAppender,
+        int requestedChunkSize,
+        long generation,
+        ElementPrefixParser parser
+    ) {
         int chunkSize = Math.max(1, requestedChunkSize);
         int chunkCount = (elements.size() + chunkSize - 1) / chunkSize;
         JeiOptStartupProgressState.registerBuild(generation, chunkCount, elements.size());
@@ -75,7 +97,7 @@ public final class AsyncIngredientFilterBuilder {
                     && (!processed || JeiOptClientTickQueue.hasTimeRemaining())) {
                     int index = nextIndex.getAndIncrement();
                     IListElementInfo<?> info = elements.get(index);
-                    updateHiddenState(info.getElement(), ingredientVisibility);
+                    hiddenStateUpdater.update(info.getElement());
                     if (shadow == null) {
                         elementAppender.add(search, info);
                     } else {
@@ -129,6 +151,11 @@ public final class AsyncIngredientFilterBuilder {
     @FunctionalInterface
     public interface ElementAppender {
         void add(IElementSearch search, IListElementInfo<?> element);
+    }
+
+    @FunctionalInterface
+    public interface HiddenStateUpdater {
+        void update(IListElement<?> element);
     }
 
 }

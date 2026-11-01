@@ -19,7 +19,7 @@ import java.util.List;
 @Mixin(targets = "mezz.jei.library.recipes.RecipeManagerInternal", remap = false)
 public abstract class RecipeAddTimingMixin {
     @Unique
-    private static final ThreadLocal<Long> jeiopt$addRecipesStart = new ThreadLocal<>();
+    private static final ThreadLocal<Runnable> jeiopt$finishAddRecipesTiming = new ThreadLocal<>();
 
     @Inject(method = "addRecipes", at = @At("HEAD"))
     private void jeiopt$addRecipesStart(mezz.jei.api.recipe.RecipeType<?> recipeType, List<?> recipes,
@@ -27,31 +27,28 @@ public abstract class RecipeAddTimingMixin {
         /*net.minecraft.util.context.ContextMap contextMap,
         *///?}
         CallbackInfo callbackInfo) {
-        if (JeiOptFeatureFlags.pluginTiming()) {
-            jeiopt$addRecipesStart.set(System.nanoTime());
+        if (!JeiOptFeatureFlags.pluginTiming()) {
+            jeiopt$finishAddRecipesTiming.remove();
+            return;
         }
+        // JEI's optimized bytecode may reuse argument slots before RETURN. Snapshot here.
+        String recipeUid = recipeType == null ? "null" : recipeType.getUid().toString();
+        int recipeCount = recipes == null ? 0 : recipes.size();
+        long start = System.nanoTime();
+        jeiopt$finishAddRecipesTiming.set(() -> JeiOptimize.LOGGER.info(
+            "JEI Optimize addRecipes index: {} size={} in {} ms",
+            recipeUid,
+            recipeCount,
+            (System.nanoTime() - start) / 1_000_000L
+        ));
     }
 
     @Inject(method = "addRecipes", at = @At("RETURN"))
-    private void jeiopt$addRecipesEnd(mezz.jei.api.recipe.RecipeType<?> recipeType, List<?> recipes,
-        //? if >=26.1 {
-        /*net.minecraft.util.context.ContextMap contextMap,
-        *///?}
-        CallbackInfo callbackInfo) {
-        if (!JeiOptFeatureFlags.pluginTiming()) {
-            return;
+    private void jeiopt$addRecipesEnd(CallbackInfo callbackInfo) {
+        Runnable finish = jeiopt$finishAddRecipesTiming.get();
+        jeiopt$finishAddRecipesTiming.remove();
+        if (finish != null) {
+            finish.run();
         }
-        Long start = jeiopt$addRecipesStart.get();
-        if (start == null) {
-            return;
-        }
-        jeiopt$addRecipesStart.remove();
-        long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
-        JeiOptimize.LOGGER.info(
-            "JEI Optimize addRecipes index: {} size={} in {} ms",
-            recipeType.getUid(),
-            recipes.size(),
-            elapsedMs
-        );
     }
 }

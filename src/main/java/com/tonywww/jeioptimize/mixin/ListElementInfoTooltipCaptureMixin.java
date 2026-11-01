@@ -41,8 +41,6 @@ public abstract class ListElementInfoTooltipCaptureMixin {
         at = @At("RETURN"), cancellable = true
     )
     private void jeiopt$captureTooltip(
-        IIngredientFilterConfig config,
-        IIngredientManager ingredientManager,
         CallbackInfoReturnable<Set<String>> callback
     ) {
         TooltipCaptureContext.endGetter(this);

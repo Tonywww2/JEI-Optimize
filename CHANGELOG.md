@@ -4,6 +4,95 @@ All notable changes to Just Enough Threads are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.14.7
+
+### Added
+
+- Budgeted ingredient indexing for JEI builds that create their element search directly with Lucene
+  storage (JEI 15.73+, 19.68+ and 29.51+). The filter starts with an empty search, ingredients are
+  added on client ticks, and each search storage writes its queued index on its own tick before the
+  sidebar is published once. The hidden-state rule now comes from JEI, so hidden ingredient types
+  stay hidden. A failed build publishes JEI's synchronous search over the full ingredient list.
+  Older JEI builds keep their existing indexing variants.
+- Budgeted ingredient indexing for every remaining JEI filter shape on Minecraft 1.20.1 and 1.21.1:
+  JEI 15.24-15.72 and 19.42-19.67, whose filter constructor builds the whole search in one factory
+  call, and JEI 19.37-19.39, which still add ingredients one at a time. Previously only 26.1.2 used
+  the factory variant, and these builds built their full search in one blocking step. JEI's
+  low-memory search setting keeps the synchronous build on all of them.
+- Bulk search builders stay open until the budgeted build has added every ingredient on JEI builds
+  that build storages in a separate helper (15.66-15.72, 19.60-19.67, 29.46-29.50), as they already
+  did on builds that build them in the search constructor.
+
+### Fixed
+
+- The budgeted build on Minecraft 26.1.2 applies JEI's own hidden-state rule, so ingredient types
+  hidden in JEI's settings no longer reappear once the sidebar is published.
+- Fuel recipe compaction captures its ingredient manager at method entry. Optimized JEI 15.74
+  builds reuse that argument slot before returning, which previously disabled compaction with an
+  `IncompatibleClassChangeError`.
+- One more recipe callback that removes runtime ingredients now runs on the client thread, using the
+  same built-in routing as the existing rules. Existing configurations need no change.
+
+### Compatibility
+
+- Regression checks now reject any JEI-targeting handler that reads target arguments after method
+  entry unless that handler has a reviewed bytecode check. Released JEI archives are checked for
+  argument slot reuse before the anvil, grindstone and recipe extension handlers that still read them.
+- The compatibility test runner also stops on linkage, verification and JET fallback errors.
+
+### Validation
+
+- All three targets built and passed 41 regression suite executions in total.
+- 30 released JEI archives (15.20-15.74, 19.27-19.70 and 29.43-29.53) passed the filter, builder,
+  storage and argument slot checks, and each enables exactly one filter variant: the ten-argument
+  one on 15.20-15.21 and 19.27-19.36, the incremental one on 19.37-19.39, the factory one on
+  15.24-15.71, 19.42-19.64 and 29.43-29.47, and the direct one on 15.74, 19.69-19.70 and 29.53.
+- Development clients with JEI 15.59.0.212 and 15.71.0.224 (Forge 1.20.1), 19.38.0.367, 19.54.0.429
+  and 19.64.0.455 (NeoForge 1.21.1), and 29.43.0.107 and 29.47.0.111 (26.1.2) published the sidebar
+  from the budgeted build without errors. The factory builds kept three bulk builders open and
+  sealed them in 3-26 ms in total; both 26.1.2 clients drew the sidebar and completed 120 searches.
+- On a warm Forge 1.20.1 client with JEI 15.59.0.212 and 2,641 ingredients, JEI's blocking
+  filter step took 153 and 215 ms with the budgeted build, against 231 and 336 ms without it in
+  alternating runs. The remaining index work, about 600 ms, ran over client ticks; the longest
+  tick was 36-41 ms, against 37-46 ms without it.
+- A Forge 1.20.1 development client with JEI 15.74.0.232 published the sidebar from the budgeted
+  build without fallback. JEI's on-thread filter step fell from 583 ms in the previous run of the
+  same world to 140 ms; the seven storage flushes took 282 ms in total, 258 ms at most per tick.
+  Fuel compaction reduced 336 pages to 19.
+- A NeoForge 1.21.1 development client with JEI 19.70.0.468 also published without fallback
+  (seven flushes, 219 ms in total) and compacted 248 fuel pages to 13.
+- JEI 15.74's own Lucene and shared-key storages flushed their queued entries through the public
+  search method and returned correct results afterwards. The flush token matched nothing.
+
+## 0.14.6
+
+### Fixed
+
+- Match the exact catalyst-registration method descriptor so JEI 15.74's additional overloads
+  do not cause an `InvalidInjectionException` during startup.
+- Avoid reading reused argument slots in optimized JEI bytecode at method returns. Recipe timing
+  captures its diagnostic values at entry, anvil menu updates use the returned menu, and callbacks
+  no longer capture unused arguments. Enchantment representative filtering skips false/error
+  returns that may overwrite argument slots, preventing `VerifyError` failures.
+- Restore startup rendering protection on JEI 19.57 and newer by selecting verified legacy or
+  modern GUI callbacks. Overlay preparation and drawing wait for runtime publication, while
+  Minecraft 26.1.2 retains its separate rendering guard.
+
+### Compatibility
+
+- JEI 15.74's Lucene search retains its native implementation when the optional JET indexing
+  interfaces do not match. Compatibility checks continue to cover older JEI releases.
+- The compatibility test runner recognizes legacy, Baked Substring and Lucene search dependencies
+  and stops immediately after a plugin, Mixin or linkage failure.
+
+### Validation
+
+- All three Minecraft targets built and passed 38 regression suite executions in total.
+- Released JEI 15.21, 15.62, 15.74 and 19.64 archives passed callback and rendering ABI checks,
+  including reused argument slots, additional overloads and native-index fallback.
+- An isolated Forge 1.20.1 development client completed JEI 15.74.0.232 startup with MezzConfig
+  0.6.3, recipe timing and catalyst-registration diagnostics enabled.
+
 ## 0.14.5
 
 ### Added

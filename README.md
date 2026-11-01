@@ -21,6 +21,8 @@ In large modpacks, JEI spends several seconds building its ingredient search ind
 
   Visible effect: the game remains responsive while the bar advances, and the JEI item list appears complete in one update instead of repeatedly rebuilding partial pages.
 
+  On JEI builds with Lucene search (15.73+, 19.68+, 29.51+), ingredients are added to JEI's own search on client ticks, then each search storage writes its index on a separate tick before the sidebar appears. Builds that create the whole search in one factory call (15.24-15.72, 19.42-19.67, 29.43-29.50) receive an empty search that is filled the same way, with JEI's bulk builders kept open until the last ingredient; JEI 19.37-19.39 collect the constructor's individual adds instead.
+
   While this progress panel is visible, JEI-specific keyboard and mouse actions are temporarily
   ignored because JEI has registered those listeners but has not published the runtime they need.
   Normal inventory input remains available, and JEI controls activate automatically at completion.
@@ -154,7 +156,7 @@ The mod is Mixin-based and hooks JEI's own internal classes (`@Pseudo` mixins wi
 
 ### Budgeted ingredient filter build (`asyncIngredientFilter`)
 
-`IngredientFilterMixin` targets JEI's `IngredientFilter`:
+`IngredientFilterMixin` targets JEI's `IngredientFilter` (the ten-argument constructor; `IngredientFilterIncrementalMixin`, `IngredientFilterFactoryMixin` and `IngredientFilterDirectSearchMixin` cover the later constructor shapes, and `JeiOptMixinPlugin` applies exactly one of them):
 
 1. **Skip the constructor's eager indexing loop.** A `@Redirect` suppresses JEI's normal per-ingredient insertion while the dedicated startup path is active.
 2. **Populate one isolated index in safe steps.** `AsyncIngredientFilterBuilder.buildBudgetedAsync(...)` runs visibility and search insertion work from the client tick queue, checking the deadline after every ingredient. Third-party tooltip, tag, creative-tab, and color helpers never run on the startup or worker threads.

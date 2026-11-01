@@ -189,6 +189,7 @@ val tooltipTests = listOf(
     "config.TooltipPluginThreadPolicyTest",
     "integration.TooltipMineColoniesAttributesTest",
     "index.TooltipDeferredStorageTest",
+    "index.TooltipDirectSearchStorageTest",
     "runtime.TooltipUiRefreshBatchTest",
     "index.TooltipPipelineTest",
     "runtime.TooltipBuildGateTest",

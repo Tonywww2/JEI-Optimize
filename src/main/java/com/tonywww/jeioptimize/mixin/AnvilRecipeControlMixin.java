@@ -43,8 +43,6 @@ public abstract class AnvilRecipeControlMixin {
         cancellable = true
     )
     private static void jeiOptimize$limitRepairRecipes(
-        IVanillaRecipeFactory vanillaRecipeFactory,
-        IIngredientHelper<?> ingredientHelper,
         CallbackInfoReturnable<Stream<?>> callbackInfo
     ) {
         if (JeiOptFeatureFlags.optimizeAnvilRepresentatives() && callbackInfo.getReturnValue() != null) {

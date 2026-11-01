@@ -17,7 +17,8 @@ public abstract class AnvilEnchantmentRepresentativeMixin {
         *///?} else {
         method = "canEnchant(Lnet/minecraft/world/item/ItemStack;)Z",
         //?}
-        at = @At("RETURN"),
+        // Later returns are false exception fallbacks that may reuse this and argument slots.
+        at = @At(value = "RETURN", ordinal = 0),
         cancellable = true,
         require = 1
     )

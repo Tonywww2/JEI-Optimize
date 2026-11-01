@@ -33,7 +33,7 @@ public final class TooltipFilterBuild {
     private List<? extends IListElementInfo<?>> infos;
     private List<IListElement<?>> elements;
     private IIngredientManager manager;
-    private IIngredientVisibility visibility;
+    private AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState;
     private ElementPrefixParser parser;
     private Supplier<IElementSearch> nativeFactory;
     private TooltipSearchAdapter adapter;
@@ -79,10 +79,17 @@ public final class TooltipFilterBuild {
     public TooltipFilterBuild(List<? extends IListElementInfo<?>> infos, IIngredientManager manager,
         IIngredientVisibility visibility, ElementPrefixParser parser, IElementSearch nativeSearch,
         Supplier<IElementSearch> nativeFactory, TooltipSearchAdapter adapter) throws ReflectiveOperationException {
+        this(infos, manager, AsyncIngredientFilterBuilder.visibilityRule(visibility), parser, nativeSearch, nativeFactory, adapter);
+    }
+
+    /** Applies the filter's own hidden-state rule, which may also hide whole ingredient types. */
+    public TooltipFilterBuild(List<? extends IListElementInfo<?>> infos, IIngredientManager manager,
+        AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState, ElementPrefixParser parser, IElementSearch nativeSearch,
+        Supplier<IElementSearch> nativeFactory, TooltipSearchAdapter adapter) throws ReflectiveOperationException {
         this.infos = List.copyOf(infos);
         this.elements = infos.stream().map(IListElementInfo::getElement).<IListElement<?>>map(element -> element).toList();
         this.manager = manager;
-        this.visibility = visibility;
+        this.hiddenState = hiddenState;
         this.parser = parser;
         this.nativeSearch = nativeSearch;
         this.nativeFactory = nativeFactory;
@@ -213,7 +220,7 @@ public final class TooltipFilterBuild {
             throw new java.util.concurrent.CancellationException();
         }
         IListElementInfo<?> info = infos.get(ordinal);
-        info.getElement().setVisible(visibility.isIngredientVisible(info.getTypedIngredient()));
+        hiddenState.update(info.getElement());
         TooltipCaptureContext capture = TooltipCaptureContext.suppress(info, ordinal);
         addMeasured(nativeSearch, info, capture, false);
         if (capture.failed() || capture.snapshot() == null) {
@@ -269,7 +276,7 @@ public final class TooltipFilterBuild {
                 return true;
             }
             IListElementInfo<?> info = infos.get(referenceCursor);
-            info.getElement().setVisible(visibility.isIngredientVisible(info.getTypedIngredient()));
+            hiddenState.update(info.getElement());
             addMeasured(reference, info, TooltipCaptureContext.replay(info, referenceCursor, cache.get(referenceCursor)), true);
             referenceCursor++;
             processed = true;
@@ -397,7 +404,7 @@ public final class TooltipFilterBuild {
         infos = List.of();
         elements = List.of();
         manager = null;
-        visibility = null;
+        hiddenState = null;
         parser = null;
         nativeFactory = null;
         adapter = null;

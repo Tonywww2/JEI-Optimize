@@ -16,6 +16,10 @@ public final class TooltipPluginThreadPolicyTest {
             "older category registration stays eligible for background execution");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("example:plugin", "Registering recipes", true),
             "ordinary recipe plugins retain background execution");
+        check(JeiMainThreadPluginPolicy.requiresMainThread("sgjourney:jei_plugin", "Registering recipes", false),
+            "Stargate recipe registration removes runtime ingredients on the client thread");
+        check(!JeiMainThreadPluginPolicy.requiresMainThread("sgjourney:jei_plugin", "Registering categories", false),
+            "Stargate routing is limited to recipe registration");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("enderio:machines", "Registering recipes", true),
             "only the callback that mutates runtime ingredients requires routing");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("occultism:jei", "Registering ingredients", true),

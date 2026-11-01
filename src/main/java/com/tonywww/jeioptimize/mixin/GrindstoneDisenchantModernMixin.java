@@ -21,7 +21,8 @@ public abstract class GrindstoneDisenchantModernMixin {
         *///?} else {
         method = "canEnchant(Lmezz/jei/common/platform/IPlatformRecipeHelper;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/enchantment/Enchantment;Lnet/minecraft/resources/ResourceLocation;)Z",
         //?}
-        at = @At("RETURN"),
+        // Only the first return can succeed; false/error paths need no representative filtering.
+        at = @At(value = "RETURN", ordinal = 0),
         cancellable = true,
         require = 1
     )

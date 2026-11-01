@@ -13,6 +13,7 @@ import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.IClassBytecodeProvider;
@@ -1194,18 +1195,37 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             return hasLegacyStartupGridRefreshContract(readTarget(targetClassName));
         }
         if ((MIXIN_PACKAGE + "JeiNativeSearchBuilderMixin").equals(mixinClassName)) {
-            boolean compatible = hasNativeSearchBuilderContract(readTarget(targetClassName));
-            if (!compatible) {
+            ClassNode search = readTarget(targetClassName);
+            boolean compatible = hasNativeSearchBuilderContract(search);
+            if (!compatible && search != null
+                && Requirement.method("", "<init>", "(Lmezz/jei/gui/search/ElementPrefixParser;)V").isPresentIn(search)) {
                 LOGGER.info("JEI native bulk builder disabled: ElementSearch has no verified single-argument constructor build call; retaining native storage");
             }
             return compatible;
         }
-        if ((MIXIN_PACKAGE + "JeiNativeSearchBuilder26Mixin").equals(mixinClassName)) {
-            return hasNativeSearchBuilder26Contract(readTarget(targetClassName));
+        if (NATIVE_COLLECTION_BUILDER_MIXIN.equals(mixinClassName)) {
+            return hasNativeSearchCollectionBuilderContract(readTarget(targetClassName)) && isFactoryFilterCompatible();
         }
-        if ((MIXIN_PACKAGE + "IngredientFilter26Mixin").equals(mixinClassName)) {
-            return hasIngredientFilter26Contract(readTarget(targetClassName))
+        if (NATIVE_SEARCHABLE_BUILDER_MIXIN.equals(mixinClassName)) {
+            return hasNativeSearchableBuilderContract(readTarget(targetClassName)) && isFactoryFilterCompatible();
+        }
+        if (FACTORY_FILTER_MIXIN.equals(mixinClassName)) {
+            boolean compatible = isFactoryFilterCompatible();
+            if (compatible) {
+                ClassNode search = readTarget("mezz.jei.gui.search.ElementSearch");
+                LOGGER.info("JEI budgeted ingredient filter enabled for factory ElementSearch construction; bulk builder deferral: {}",
+                    hasNativeSearchCollectionBuilderContract(search) ? "constructor"
+                        : hasNativeSearchableBuilderContract(search) ? "createSearchable" : "none");
+            }
+            return compatible;
+        }
+        if (INCREMENTAL_FILTER_MIXIN.equals(mixinClassName)) {
+            boolean compatible = hasIngredientFilterIncrementalContract(readTarget(targetClassName))
                 && hasTooltipLowMemoryContract(readTarget("mezz.jei.common.config.IClientConfig"));
+            if (compatible) {
+                LOGGER.info("JEI budgeted ingredient filter enabled for incremental ElementSearch construction");
+            }
+            return compatible;
         }
         if ((MIXIN_PACKAGE + "ListElementInfoTooltipCaptureMixin").equals(mixinClassName)) {
             return shouldApplyTooltipCapture(targetClassName);
@@ -1219,6 +1239,15 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             return readEarlyBoolean("tooltipSearchIndex", false) && search != null
                 && Requirement.field("", "prefixedSearchables", "Ljava/util/Map;").isPresentIn(search);
         }
+        if (DIRECT_SEARCH_FILTER_MIXIN.equals(mixinClassName) || DIRECT_SEARCH_ACCESSOR.equals(mixinClassName)) {
+            boolean compatible = hasDirectSearchFilterContract(readTarget("mezz.jei.gui.ingredients.IngredientFilter"))
+                && hasDirectSearchStorageContract(readTarget("mezz.jei.gui.search.ElementSearch"),
+                    readTarget("mezz.jei.common.search.PrefixedSearchable"));
+            if (compatible && DIRECT_SEARCH_FILTER_MIXIN.equals(mixinClassName)) {
+                LOGGER.info("JEI budgeted ingredient filter enabled for direct ElementSearch construction");
+            }
+            return compatible;
+        }
         if ((MIXIN_PACKAGE + "IngredientFilterMixin").equals(mixinClassName)
             || (MIXIN_PACKAGE + "IngredientFilterModernMixin").equals(mixinClassName)) {
             ClassNode filter = readTarget(targetClassName);
@@ -1229,7 +1258,11 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         }
         if ((MIXIN_PACKAGE + "IngredientFilterModernMixin").equals(mixinClassName)
             && !hasModernIngredientFilterConstructorContract(readTarget(targetClassName))) {
-            LOGGER.info("JEI budgeted ingredient filter disabled: the verified constructor is unavailable; retaining native construction");
+            ClassNode filter = readTarget(targetClassName);
+            if (!hasDirectSearchFilterContract(filter) && !hasIngredientFilterFactoryContract(filter)
+                && !hasIngredientFilterIncrementalContract(filter)) {
+                LOGGER.info("JEI budgeted ingredient filter disabled: the verified constructor is unavailable; retaining native construction");
+            }
             return false;
         }
         if ((MIXIN_PACKAGE + "IngredientFilterModernMixin").equals(mixinClassName)
@@ -1509,21 +1542,30 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
     }
 
     static boolean hasNativeSearchBuilderContract(ClassNode search) {
-        return hasNativeSearchBuilderContract(search, "(Lmezz/jei/gui/search/ElementPrefixParser;)V");
+        return hasNativeSearchBuilderContract(search, "<init>", "(Lmezz/jei/gui/search/ElementPrefixParser;)V");
     }
 
-    static boolean hasNativeSearchBuilder26Contract(ClassNode search) {
-        return hasNativeSearchBuilderContract(search, "(Lmezz/jei/gui/search/ElementPrefixParser;"
-            + "Ljava/util/Collection;Lmezz/jei/api/runtime/IIngredientManager;)V");
+    /** JEI builds whose collection constructor builds each storage (15.24-15.65, 19.42-19.59, 29.43). */
+    static boolean hasNativeSearchCollectionBuilderContract(ClassNode search) {
+        return hasNativeSearchBuilderContract(search, "<init>", DIRECT_SEARCH_CONSTRUCTOR);
     }
 
-    private static boolean hasNativeSearchBuilderContract(ClassNode search, String constructor) {
+    /** JEI builds that build each storage in the static {@code createSearchable} helper (15.66+, 19.60+, 29.46+). */
+    static boolean hasNativeSearchableBuilderContract(ClassNode search) {
+        if (search == null || search.methods.stream().noneMatch(method -> method.name.equals("createSearchable")
+            && method.desc.equals(SEARCHABLE_FACTORY_DESCRIPTOR) && (method.access & Opcodes.ACC_STATIC) != 0)) {
+            return false;
+        }
+        return hasNativeSearchBuilderContract(search, "createSearchable", SEARCHABLE_FACTORY_DESCRIPTOR);
+    }
+
+    private static boolean hasNativeSearchBuilderContract(ClassNode search, String name, String descriptor) {
         if (search == null) { return false; }
         for (MethodNode method : search.methods) {
-            // The packaged injector names this exact constructor. A build call in another
+            // The packaged injector names this exact method. A build call in another
             // overload does not make that injection target available (GitHub issue #10).
-            if (!method.name.equals("<init>")
-                || !method.desc.equals(constructor)) { continue; }
+            if (!method.name.equals(name)
+                || !method.desc.equals(descriptor)) { continue; }
             for (AbstractInsnNode instruction : method.instructions) {
                 if (instruction instanceof MethodInsnNode invocation
                     && invocation.owner.equals("mezz/jei/api/search/ISearchStorageBuilder")
@@ -1544,27 +1586,214 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                 + "Lmezz/jei/common/config/IClientToggleState;)V").isPresentIn(filter);
     }
 
-    static boolean hasIngredientFilter26Contract(ClassNode filter) {
-        if (filter == null) { return false; }
-        String constructor = "(Lmezz/jei/gui/filter/IFilterTextSource;Lmezz/jei/common/config/IClientConfig;"
-            + "Lmezz/jei/common/config/IIngredientFilterConfig;Lmezz/jei/api/runtime/IIngredientManager;"
-            + "Ljava/util/function/Function;Ljava/util/List;Lmezz/jei/api/helpers/IModIdHelper;"
-            + "Lmezz/jei/api/runtime/IIngredientVisibility;Lmezz/jei/gui/config/IngredientTypeSortingConfig;"
-            + "Lmezz/jei/api/helpers/IColorHelper;Lmezz/jei/api/search/ISearchStorageBuilderFactory;"
-            + "Lmezz/jei/common/config/IClientToggleState;)V";
-        if (!Requirement.method("", "notifyListenersOfChange", "()V").isPresentIn(filter)
+    private static final String DIRECT_SEARCH_FILTER_MIXIN = MIXIN_PACKAGE + "IngredientFilterDirectSearchMixin";
+    private static final String DIRECT_SEARCH_ACCESSOR = MIXIN_PACKAGE + "accessor.ElementSearchStorageAccessor";
+    private static final String ELEMENT_SEARCH = "mezz/jei/gui/search/ElementSearch";
+    static final String DIRECT_SEARCH_CONSTRUCTOR = "(Lmezz/jei/gui/search/ElementPrefixParser;"
+        + "Ljava/util/Collection;Lmezz/jei/api/runtime/IIngredientManager;)V";
+    private static final String DIRECT_FILTER_CONSTRUCTOR = "(Lmezz/jei/gui/filter/IFilterTextSource;"
+        + "Lmezz/jei/common/config/IClientConfig;Lmezz/jei/common/config/IIngredientFilterConfig;"
+        + "Lmezz/jei/api/runtime/IIngredientManager;Ljava/util/function/Function;Ljava/util/List;"
+        + "Lmezz/jei/api/helpers/IModIdHelper;Lmezz/jei/api/runtime/IIngredientVisibility;"
+        + "Lmezz/jei/gui/config/IngredientTypeSortingConfig;Lmezz/jei/api/helpers/IColorHelper;"
+        + "Lmezz/jei/api/search/ISearchStorageBuilderFactory;Lmezz/jei/common/config/IClientToggleState;)V";
+
+    /**
+     * JEI 15.73+, 19.68+ and 29.51+ construct {@code ElementSearch} inside the filter constructor instead of
+     * calling {@code createElementSearch}. The wrapped instantiation must be the only one in the verified
+     * constructor, and every member the mixin shadows or invokes must exist.
+     */
+    static boolean hasDirectSearchFilterContract(ClassNode filter) {
+        if (filter == null
+            || !Requirement.method("", "notifyListenersOfChange", "()V").isPresentIn(filter)
             || !Requirement.method("", "rebuildItemFilter", "()V").isPresentIn(filter)
             || !Requirement.method("", "invalidateCache", "()V").isPresentIn(filter)
-            || !Requirement.field("", "elementSearch", "Lmezz/jei/gui/search/IElementSearch;").isPresentIn(filter)
-            || !Requirement.field("", "ingredientVisibility", "Lmezz/jei/api/runtime/IIngredientVisibility;").isPresentIn(filter)
-            || !Requirement.field("", "elementPrefixParser", "Lmezz/jei/gui/search/ElementPrefixParser;").isPresentIn(filter)
-            || !Requirement.field("", "clientConfig", "Lmezz/jei/common/config/IClientConfig;").isPresentIn(filter)) {
+            || !Requirement.method("", "updateHiddenState", "(Lmezz/jei/gui/ingredients/IListElement;)Z").isPresentIn(filter)
+            || !Requirement.field("", "elementSearch", "Lmezz/jei/gui/search/IElementSearch;").isPresentIn(filter)) {
             return false;
         }
-        return new InvocationRequirement("<init>", constructor, "mezz/jei/gui/ingredients/IngredientFilter",
-            "createElementSearch", "(Lmezz/jei/common/config/IClientConfig;Lmezz/jei/gui/search/ElementPrefixParser;"
-                + "Ljava/util/List;Lmezz/jei/api/runtime/IIngredientManager;)Lmezz/jei/gui/search/IElementSearch;")
-            .isPresentIn(filter);
+        for (MethodNode method : filter.methods) {
+            if (!method.name.equals("<init>") || !method.desc.equals(DIRECT_FILTER_CONSTRUCTOR)) {
+                continue;
+            }
+            int instantiations = 0;
+            int constructions = 0;
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof TypeInsnNode type && type.getOpcode() == Opcodes.NEW
+                    && type.desc.equals(ELEMENT_SEARCH)) {
+                    instantiations++;
+                } else if (instruction instanceof MethodInsnNode invocation) {
+                    if (invocation.owner.equals("mezz/jei/gui/ingredients/IngredientFilter")
+                        && invocation.name.equals("createElementSearch")) {
+                        return false;
+                    }
+                    if (invocation.owner.equals(ELEMENT_SEARCH) && invocation.name.equals("<init>")) {
+                        if (!invocation.desc.equals(DIRECT_SEARCH_CONSTRUCTOR)) {
+                            return false;
+                        }
+                        constructions++;
+                    }
+                }
+            }
+            return instantiations == 1 && constructions == 1;
+        }
+        return false;
+    }
+
+    /**
+     * The search is built empty and filled with {@code add}; its storages are read from the searchables map
+     * for flushing, and the failure fallback constructs a full search with the same constructor.
+     */
+    static boolean hasDirectSearchStorageContract(ClassNode search, ClassNode searchable) {
+        return search != null && searchable != null
+            && Requirement.method("", "<init>", DIRECT_SEARCH_CONSTRUCTOR).isPresentIn(search)
+            && Requirement.method("", "add",
+                "(Lmezz/jei/gui/ingredients/IListElementInfo;Lmezz/jei/api/runtime/IIngredientManager;)V").isPresentIn(search)
+            && Requirement.field("", "prefixedSearchables", "Ljava/util/Map;").isPresentIn(search)
+            && Requirement.method("", "getSearchStorage", "()Lmezz/jei/api/search/ISearchStorage;").isPresentIn(searchable);
+    }
+
+    private static final String FACTORY_FILTER_MIXIN = MIXIN_PACKAGE + "IngredientFilterFactoryMixin";
+    private static final String INCREMENTAL_FILTER_MIXIN = MIXIN_PACKAGE + "IngredientFilterIncrementalMixin";
+    private static final String NATIVE_COLLECTION_BUILDER_MIXIN = MIXIN_PACKAGE + "JeiNativeSearchCollectionBuilderMixin";
+    private static final String NATIVE_SEARCHABLE_BUILDER_MIXIN = MIXIN_PACKAGE + "JeiNativeSearchableBuilderMixin";
+    private static final String INGREDIENT_FILTER = "mezz/jei/gui/ingredients/IngredientFilter";
+    static final String SEARCHABLE_FACTORY_DESCRIPTOR = "(Lmezz/jei/common/search/PrefixInfo;Ljava/util/Collection;)"
+        + "Lmezz/jei/common/search/PrefixedSearchable;";
+    private static final String CREATE_ELEMENT_SEARCH_DESCRIPTOR = "(Lmezz/jei/common/config/IClientConfig;"
+        + "Lmezz/jei/gui/search/ElementPrefixParser;Ljava/util/List;Lmezz/jei/api/runtime/IIngredientManager;)"
+        + "Lmezz/jei/gui/search/IElementSearch;";
+    private static final String CREATE_EMPTY_ELEMENT_SEARCH_DESCRIPTOR = "(Lmezz/jei/common/config/IClientConfig;"
+        + "Lmezz/jei/gui/search/ElementPrefixParser;)Lmezz/jei/gui/search/IElementSearch;";
+    private static final String ADD_INGREDIENT_DESCRIPTOR = "(Lmezz/jei/gui/ingredients/IListElementInfo;)V";
+    /** JEI 15.24-15.25, then 15.26-15.59 and 19.42-19.54, then 15.60-15.72, 19.55-19.67 and 29.38-29.50. */
+    static final Set<String> FACTORY_FILTER_CONSTRUCTORS = Set.of(
+        "(Lmezz/jei/gui/filter/IFilterTextSource;Lmezz/jei/common/config/IClientConfig;"
+            + "Lmezz/jei/common/config/IIngredientFilterConfig;Lmezz/jei/api/runtime/IIngredientManager;"
+            + "Ljava/util/Comparator;Ljava/util/List;Lmezz/jei/api/helpers/IModIdHelper;"
+            + "Lmezz/jei/api/runtime/IIngredientVisibility;Lmezz/jei/api/helpers/IColorHelper;"
+            + "Lmezz/jei/api/search/ISearchStorageBuilderFactory;Lmezz/jei/common/config/IClientToggleState;)V",
+        "(Lmezz/jei/gui/filter/IFilterTextSource;Lmezz/jei/common/config/IClientConfig;"
+            + "Lmezz/jei/common/config/IIngredientFilterConfig;Lmezz/jei/api/runtime/IIngredientManager;"
+            + "Ljava/util/function/Function;Ljava/util/List;Lmezz/jei/api/helpers/IModIdHelper;"
+            + "Lmezz/jei/api/runtime/IIngredientVisibility;Lmezz/jei/api/helpers/IColorHelper;"
+            + "Lmezz/jei/api/search/ISearchStorageBuilderFactory;Lmezz/jei/common/config/IClientToggleState;)V",
+        DIRECT_FILTER_CONSTRUCTOR);
+    /** JEI 19.37, then 19.38-19.39. */
+    static final Set<String> INCREMENTAL_FILTER_CONSTRUCTORS = Set.of(
+        "(Lmezz/jei/gui/filter/IFilterTextSource;Lmezz/jei/common/config/IClientConfig;"
+            + "Lmezz/jei/common/config/IIngredientFilterConfig;Lmezz/jei/api/runtime/IIngredientManager;"
+            + "Ljava/util/Comparator;Ljava/util/List;Lmezz/jei/api/helpers/IModIdHelper;"
+            + "Lmezz/jei/api/runtime/IIngredientVisibility;Lmezz/jei/api/helpers/IColorHelper;"
+            + "Lmezz/jei/api/search/ISearchStorageFactory;Lmezz/jei/common/config/IClientToggleState;)V",
+        "(Lmezz/jei/gui/filter/IFilterTextSource;Lmezz/jei/common/config/IClientConfig;"
+            + "Lmezz/jei/common/config/IIngredientFilterConfig;Lmezz/jei/api/runtime/IIngredientManager;"
+            + "Ljava/util/function/Function;Ljava/util/List;Lmezz/jei/api/helpers/IModIdHelper;"
+            + "Lmezz/jei/api/runtime/IIngredientVisibility;Lmezz/jei/api/helpers/IColorHelper;"
+            + "Lmezz/jei/api/search/ISearchStorageFactory;Lmezz/jei/common/config/IClientToggleState;)V");
+
+    private boolean isFactoryFilterCompatible() {
+        return hasIngredientFilterFactoryContract(readTarget("mezz.jei.gui.ingredients.IngredientFilter"))
+            && hasTooltipLowMemoryContract(readTarget("mezz.jei.common.config.IClientConfig"));
+    }
+
+    /**
+     * JEI builds whose filter constructor builds the search in the private four-argument
+     * {@code createElementSearch} factory. The redirected call must be the only factory call in the one
+     * verified constructor, and every member the mixin shadows or invokes must exist.
+     */
+    static boolean hasIngredientFilterFactoryContract(ClassNode filter) {
+        if (!hasBudgetedFilterMembers(filter) || !hasStaticMethod(filter, "createElementSearch", CREATE_ELEMENT_SEARCH_DESCRIPTOR)) {
+            return false;
+        }
+        int constructors = 0;
+        for (MethodNode method : filter.methods) {
+            if (!method.name.equals("<init>")) {
+                continue;
+            }
+            if (INCREMENTAL_FILTER_CONSTRUCTORS.contains(method.desc)) {
+                return false;
+            }
+            if (!FACTORY_FILTER_CONSTRUCTORS.contains(method.desc)) {
+                continue;
+            }
+            constructors++;
+            int factoryCalls = 0;
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof MethodInsnNode invocation && invocation.owner.equals(INGREDIENT_FILTER)
+                    && invocation.name.equals("createElementSearch")) {
+                    if (!invocation.desc.equals(CREATE_ELEMENT_SEARCH_DESCRIPTOR)) {
+                        return false;
+                    }
+                    factoryCalls++;
+                }
+            }
+            if (factoryCalls != 1) {
+                return false;
+            }
+        }
+        return constructors == 1;
+    }
+
+    /**
+     * JEI 19.37-19.39 create an empty search and call {@code addIngredient} once per ingredient from an
+     * eleven-argument constructor. The redirected add must be the only one in that constructor.
+     */
+    static boolean hasIngredientFilterIncrementalContract(ClassNode filter) {
+        if (!hasBudgetedFilterMembers(filter)
+            || !hasStaticMethod(filter, "createElementSearch", CREATE_EMPTY_ELEMENT_SEARCH_DESCRIPTOR)
+            || !Requirement.method("", "addIngredient", ADD_INGREDIENT_DESCRIPTOR).isPresentIn(filter)
+            || !Requirement.field("", "ingredientManager", "Lmezz/jei/api/runtime/IIngredientManager;").isPresentIn(filter)) {
+            return false;
+        }
+        int constructors = 0;
+        for (MethodNode method : filter.methods) {
+            if (!method.name.equals("<init>")) {
+                continue;
+            }
+            if (FACTORY_FILTER_CONSTRUCTORS.contains(method.desc)) {
+                return false;
+            }
+            if (!INCREMENTAL_FILTER_CONSTRUCTORS.contains(method.desc)) {
+                continue;
+            }
+            constructors++;
+            int adds = 0;
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof MethodInsnNode invocation && invocation.owner.equals(INGREDIENT_FILTER)) {
+                    if (invocation.name.equals("createElementSearch")
+                        && !invocation.desc.equals(CREATE_EMPTY_ELEMENT_SEARCH_DESCRIPTOR)) {
+                        return false;
+                    }
+                    if (invocation.name.equals("addIngredient")) {
+                        if (!invocation.desc.equals(ADD_INGREDIENT_DESCRIPTOR) || invocation.getOpcode() != Opcodes.INVOKEVIRTUAL) {
+                            return false;
+                        }
+                        adds++;
+                    }
+                }
+            }
+            if (adds != 1) {
+                return false;
+            }
+        }
+        return constructors == 1;
+    }
+
+    private static boolean hasBudgetedFilterMembers(ClassNode filter) {
+        return filter != null
+            && Requirement.method("", "notifyListenersOfChange", "()V").isPresentIn(filter)
+            && Requirement.method("", "rebuildItemFilter", "()V").isPresentIn(filter)
+            && Requirement.method("", "invalidateCache", "()V").isPresentIn(filter)
+            && Requirement.method("", "updateHiddenState", "(Lmezz/jei/gui/ingredients/IListElement;)Z").isPresentIn(filter)
+            && Requirement.field("", "elementSearch", "Lmezz/jei/gui/search/IElementSearch;").isPresentIn(filter)
+            && Requirement.field("", "elementPrefixParser", "Lmezz/jei/gui/search/ElementPrefixParser;").isPresentIn(filter)
+            && Requirement.field("", "clientConfig", "Lmezz/jei/common/config/IClientConfig;").isPresentIn(filter);
+    }
+
+    private static boolean hasStaticMethod(ClassNode owner, String name, String descriptor) {
+        return owner.methods.stream().anyMatch(method -> method.name.equals(name) && method.desc.equals(descriptor)
+            && (method.access & Opcodes.ACC_STATIC) != 0);
     }
 
     static boolean hasMineColoniesAttributeContract(ClassNode target) {
@@ -1620,7 +1849,9 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
 
     static boolean hasTooltipLowMemoryContract(ClassNode config) {
         return config != null && (Requirement.method("", "isLowMemorySlowSearchEnabled", "()Z").isPresentIn(config)
-            || Requirement.method("", "lowMemorySlowSearchEnabled", "()Lnet/mezzdev/config/api/value/IConfigValue;").isPresentIn(config));
+            || Requirement.method("", "lowMemorySlowSearchEnabled", "()Lnet/mezzdev/config/api/value/IConfigValue;").isPresentIn(config)
+            // JEI 19.38-19.54 kept its own config value type before moving to MezzConfig.
+            || Requirement.method("", "lowMemorySlowSearchEnabled", "()Lmezz/jei/api/runtime/config/IJeiConfigValue;").isPresentIn(config));
     }
 
     static char detectTooltipPrefix(ClassNode parser) {

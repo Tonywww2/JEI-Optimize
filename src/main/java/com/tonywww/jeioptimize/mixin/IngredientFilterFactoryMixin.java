@@ -1,13 +1,13 @@
-//? if >=26.1 {
-/*package com.tonywww.jeioptimize.mixin;
+package com.tonywww.jeioptimize.mixin;
 
-import com.tonywww.jeioptimize.index.DeferredNativeSearchStorage;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
+import com.tonywww.jeioptimize.index.DeferredNativeSearchStorage;
 import com.tonywww.jeioptimize.index.TooltipSearchAdapter;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import mezz.jei.api.runtime.IIngredientManager;
-import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.common.config.IClientConfig;
+import mezz.jei.gui.ingredients.IListElement;
 import mezz.jei.gui.ingredients.IListElementInfo;
 import mezz.jei.gui.search.ElementPrefixParser;
 import mezz.jei.gui.search.IElementSearch;
@@ -23,23 +23,53 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
+/**
+ * Budgeted ingredient indexing for JEI builds whose filter constructor builds the whole search in the
+ * private {@code createElementSearch(IClientConfig, ElementPrefixParser, List, IIngredientManager)} factory:
+ * JEI 15.24-15.72, 19.42-19.67 and 29.43-29.50. The redirect hands JEI an empty search, and client ticks
+ * fill it before the filter is published.
+ *
+ * <p>The three constructor shapes differ only in parameters this mixin never reads. Nothing here captures
+ * constructor arguments; {@code JeiOptMixinPlugin} verifies the constructor, its single factory call and
+ * every member used here before applying it.
+ */
 @Pseudo
 @Mixin(targets = "mezz.jei.gui.ingredients.IngredientFilter", remap = false)
-public abstract class IngredientFilter26Mixin {
-    private static final String CONSTRUCTOR = "<init>(Lmezz/jei/gui/filter/IFilterTextSource;"
+public abstract class IngredientFilterFactoryMixin {
+    /** JEI 15.24-15.25. */
+    private static final String COMPARATOR_CONSTRUCTOR = "<init>(Lmezz/jei/gui/filter/IFilterTextSource;"
+        + "Lmezz/jei/common/config/IClientConfig;Lmezz/jei/common/config/IIngredientFilterConfig;"
+        + "Lmezz/jei/api/runtime/IIngredientManager;Ljava/util/Comparator;Ljava/util/List;"
+        + "Lmezz/jei/api/helpers/IModIdHelper;Lmezz/jei/api/runtime/IIngredientVisibility;"
+        + "Lmezz/jei/api/helpers/IColorHelper;Lmezz/jei/api/search/ISearchStorageBuilderFactory;"
+        + "Lmezz/jei/common/config/IClientToggleState;)V";
+    /** JEI 15.26-15.59 and 19.42-19.54. */
+    private static final String SORT_UPDATER_CONSTRUCTOR = "<init>(Lmezz/jei/gui/filter/IFilterTextSource;"
+        + "Lmezz/jei/common/config/IClientConfig;Lmezz/jei/common/config/IIngredientFilterConfig;"
+        + "Lmezz/jei/api/runtime/IIngredientManager;Ljava/util/function/Function;Ljava/util/List;"
+        + "Lmezz/jei/api/helpers/IModIdHelper;Lmezz/jei/api/runtime/IIngredientVisibility;"
+        + "Lmezz/jei/api/helpers/IColorHelper;Lmezz/jei/api/search/ISearchStorageBuilderFactory;"
+        + "Lmezz/jei/common/config/IClientToggleState;)V";
+    /** JEI 15.60-15.72, 19.55-19.67 and 29.38-29.50. */
+    private static final String TYPE_SORTING_CONSTRUCTOR = "<init>(Lmezz/jei/gui/filter/IFilterTextSource;"
         + "Lmezz/jei/common/config/IClientConfig;Lmezz/jei/common/config/IIngredientFilterConfig;"
         + "Lmezz/jei/api/runtime/IIngredientManager;Ljava/util/function/Function;Ljava/util/List;"
         + "Lmezz/jei/api/helpers/IModIdHelper;Lmezz/jei/api/runtime/IIngredientVisibility;"
         + "Lmezz/jei/gui/config/IngredientTypeSortingConfig;Lmezz/jei/api/helpers/IColorHelper;"
         + "Lmezz/jei/api/search/ISearchStorageBuilderFactory;Lmezz/jei/common/config/IClientToggleState;)V";
+    private static final String CREATE_ELEMENT_SEARCH = "Lmezz/jei/gui/ingredients/IngredientFilter;createElementSearch("
+        + "Lmezz/jei/common/config/IClientConfig;Lmezz/jei/gui/search/ElementPrefixParser;"
+        + "Ljava/util/List;Lmezz/jei/api/runtime/IIngredientManager;)Lmezz/jei/gui/search/IElementSearch;";
 
     @Shadow private IElementSearch elementSearch;
-    @Shadow @Final private IIngredientVisibility ingredientVisibility;
     @Shadow @Final private ElementPrefixParser elementPrefixParser;
     @Shadow @Final private IClientConfig clientConfig;
     @Shadow public abstract void invalidateCache();
     @Shadow public abstract void rebuildItemFilter();
     @Invoker("notifyListenersOfChange") protected abstract void jeiopt$notifyReady();
+
+    /** JEI's own rule; newer builds also hide whole ingredient types. */
+    @Invoker("updateHiddenState") protected abstract boolean jeiopt$updateHiddenState(IListElement<?> element);
 
     @Invoker("createElementSearch")
     private static IElementSearch jeiopt$createSearch(IClientConfig config, ElementPrefixParser parser,
@@ -47,11 +77,10 @@ public abstract class IngredientFilter26Mixin {
         throw new AssertionError("replaced by mixin");
     }
 
-    @Redirect(method = CONSTRUCTOR, at = @At(value = "INVOKE",
-        target = "Lmezz/jei/gui/ingredients/IngredientFilter;createElementSearch("
-            + "Lmezz/jei/common/config/IClientConfig;Lmezz/jei/gui/search/ElementPrefixParser;"
-            + "Ljava/util/List;Lmezz/jei/api/runtime/IIngredientManager;)Lmezz/jei/gui/search/IElementSearch;"),
-        require = 1)
+    // Not static: Mixin matches the handler's modifier against the enclosing constructor, not against the
+    // redirected static call.
+    @Redirect(method = {COMPARATOR_CONSTRUCTOR, SORT_UPDATER_CONSTRUCTOR, TYPE_SORTING_CONSTRUCTOR},
+        at = @At(value = "INVOKE", target = CREATE_ELEMENT_SEARCH), require = 1)
     private IElementSearch jeiopt$deferSearch(IClientConfig config, ElementPrefixParser parser,
         List<IListElementInfo<?>> infos, IIngredientManager manager) {
         if (!JeiOptFilterBootstrap.canDeferFilter() || TooltipSearchAdapter.lowMemory(config)) {
@@ -67,22 +96,23 @@ public abstract class IngredientFilter26Mixin {
         return empty;
     }
 
-    @Inject(method = CONSTRUCTOR, at = @At("RETURN"), require = 1)
+    @Inject(method = {COMPARATOR_CONSTRUCTOR, SORT_UPDATER_CONSTRUCTOR, TYPE_SORTING_CONSTRUCTOR},
+        at = @At("RETURN"), require = 1)
     private void jeiopt$scheduleSearch(CallbackInfo callback) {
         JeiOptFilterBootstrap.Pending pending = JeiOptFilterBootstrap.take();
         if (pending == null) { return; }
+        AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState = this::jeiopt$updateHiddenState;
         Runnable refresh = () -> { invalidateCache(); jeiopt$notifyReady(); };
         if (JeiOptFilterBootstrap.canDeferTooltip()) {
             JeiOptFilterBootstrap.scheduleTooltip(pending.ingredients(), pending.ingredientManager(),
-                ingredientVisibility, elementPrefixParser, pending.emptySearch(),
+                hiddenState, elementPrefixParser, pending.emptySearch(),
                 () -> jeiopt$createSearch(clientConfig, elementPrefixParser, List.of(), pending.ingredientManager()),
                 () -> jeiopt$createSearch(clientConfig, elementPrefixParser, pending.ingredients(), pending.ingredientManager()),
                 search -> elementSearch = search, this::rebuildItemFilter, refresh);
         } else {
             JeiOptFilterBootstrap.scheduleNative(pending.ingredients(), pending.ingredientManager(),
-                ingredientVisibility, elementPrefixParser, pending.emptySearch(), search -> elementSearch = search,
+                hiddenState, elementPrefixParser, pending.emptySearch(), search -> elementSearch = search,
                 this::rebuildItemFilter, refresh, pending.storages());
         }
     }
 }
-*///?}

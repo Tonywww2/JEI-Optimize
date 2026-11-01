@@ -46,11 +46,6 @@ public abstract class AnvilRecipeMakerTimingMixin {
         *///?}
         + ")Ljava/util/List;", at = @At("RETURN"))
     private static void jeiopt$anvilEnd(
-        IVanillaRecipeFactory vanillaRecipeFactory,
-        IIngredientManager ingredientManager,
-        //? if >=26.1 {
-        /*net.minecraft.util.context.ContextMap contextMap,
-        *///?}
         CallbackInfoReturnable<List<Object>> callbackInfo
     ) {
         if (!JeiOptFeatureFlags.pluginTiming()) {

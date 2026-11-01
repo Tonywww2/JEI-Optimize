@@ -181,6 +181,16 @@ function Test-ZipEntry($Path, $EntryName) {
     try { return $null -ne $archive.GetEntry($EntryName) } finally { $archive.Dispose() }
 }
 
+function Test-JeiSearchRuntime($Path) {
+    if (Test-ZipEntry $Path 'mezz/jei/common/search/LuceneSearchStorage.class') {
+        return (Test-ZipEntry $Path 'mezz/jei/modshade/org/apache/lucene/index/IndexWriter.class')
+    }
+    if (Test-ZipEntry $Path 'mezz/jei/common/search/BakedSubstringIndexSearchStorage.class') {
+        return (Test-ZipEntry $Path 'mezz/jei/modshade/net/mezzdev/bakedsubstring/BakedSubstringIndex.class')
+    }
+    return (Test-ZipEntry $Path 'mezz/jei/core/search/suffixtree/GeneralizedSuffixTree.class')
+}
+
 if (-not $KeepConfig) {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ConfigPath) | Out-Null
@@ -197,6 +207,7 @@ $oldJavaHome = $env:JAVA_HOME
 $oldPath = $env:Path
 $process = $null
 $status = "timeout"
+$runtimeFailurePattern = 'Caught an error from mod plugin:|JEI failed to start|Mixin apply failed|MixinApplyError|InvalidInjectionException|InjectionError|NoSuchMethodError|NoClassDefFoundError|ClassMetadataNotFoundException|IncompatibleClassChangeError|AbstractMethodError|IllegalAccessError|VerifyError|keeping the original recipe'
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
@@ -245,6 +256,10 @@ try {
         }
 
         $text = Read-LogShared $RunLogPath
+        if ($text -match $runtimeFailurePattern) {
+            $status = "runtime-error"
+            break
+        }
         if ($text -match '(?m)Found mod file [^\r\n]*jei[^\r\n]*-unshaded\.jar') {
             $status = "invalid-jei-runtime"
             break
@@ -307,7 +322,6 @@ $capturedDebugLog = Read-LogShared $CapturedDebugLogPath
 $runtimeJarName = Get-JeiRuntimeJarName $capturedLog
 $runtimeJarPath = Get-JeiRuntimeJarPath $capturedDebugLog
 $runtimeValidationError = ""
-$runtimeFailurePattern = 'Caught an error from mod plugin:|JEI failed to start|Mixin apply failed|MixinApplyError|InvalidInjectionException|InjectionError|NoSuchMethodError|NoClassDefFoundError|ClassMetadataNotFoundException'
 
 if ($status -eq "jei-started" -and $capturedLog -match $runtimeFailurePattern) {
     $status = "runtime-error"
@@ -323,9 +337,9 @@ if ($status -eq "jei-started" -and $capturedLog -match $runtimeFailurePattern) {
         $status = "invalid-jei-runtime"
         $runtimeValidationError = "JEI runtime artifact path could not be verified from $CapturedDebugLogPath"
     } elseif ($Loader -eq "forge" -and $McVersion -eq "1.20.1" -and
-        !(Test-ZipEntry $runtimeJarPath 'mezz/jei/modshade/net/mezzdev/bakedsubstring/BakedSubstringIndex.class')) {
+        !(Test-JeiSearchRuntime $runtimeJarPath)) {
         $status = "invalid-jei-runtime"
-        $runtimeValidationError = "JEI runtime artifact is missing its relocated Baked Substring implementation: $runtimeJarPath"
+        $runtimeValidationError = "JEI runtime artifact is missing its search implementation or required shaded dependency: $runtimeJarPath"
     }
 }
 

@@ -46,13 +46,10 @@ public final class ForgeMenuBatchMixin {
 
         @Inject(method = "setAnvilMenu", at = @At("RETURN"))
         private static void jeiOptimize$computeFinalResult(
-            AnvilMenu menu,
-            ItemStack left,
-            ItemStack right,
             CallbackInfoReturnable<AnvilMenu> callbackInfo
         ) {
             if (JeiOptFeatureFlags.skipRedundantMenuUpdates() && callbackInfo.getReturnValue() != null) {
-                menu.createResult();
+                callbackInfo.getReturnValue().createResult();
             }
         }
     }

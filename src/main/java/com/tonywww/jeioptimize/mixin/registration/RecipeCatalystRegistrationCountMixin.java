@@ -14,7 +14,11 @@ import java.util.List;
 @Pseudo
 @Mixin(targets = "mezz.jei.library.load.registration.RecipeCatalystRegistration", remap = false)
 public abstract class RecipeCatalystRegistrationCountMixin {
-    @Inject(method = "addRecipeCatalyst", at = @At("HEAD"))
+    // Newer JEI builds also declare private helpers and a Consumer overload with this name.
+    @Inject(
+        method = "addRecipeCatalyst(Lmezz/jei/api/ingredients/IIngredientType;Ljava/lang/Object;[Lmezz/jei/api/recipe/RecipeType;)V",
+        at = @At("HEAD")
+    )
     private <T> void jeiopt$countSingleCatalyst(IIngredientType<T> ingredientType, T ingredient, mezz.jei.api.recipe.RecipeType<?>[] recipeTypes, CallbackInfo callbackInfo) {
         JeiPluginCallContext.record(JeiPluginCallContext.RegistrationMetric.RECIPE_CATALYSTS, recipeTypes.length);
     }

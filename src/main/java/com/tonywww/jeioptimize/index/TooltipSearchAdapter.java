@@ -109,10 +109,20 @@ public final class TooltipSearchAdapter {
             try {
                 return lookup.findVirtual(configType, legacyName, MethodType.methodType(boolean.class));
             } catch (NoSuchMethodException missingLegacyGetter) {
-                Class<?> valueType = Class.forName("net.mezzdev.config.api.value.IConfigValue");
-                MethodHandle value = lookup.findVirtual(configType, valueName, MethodType.methodType(valueType));
-                MethodHandle get = lookup.findVirtual(valueType, "get", MethodType.methodType(Object.class));
-                return MethodHandles.filterReturnValue(value, get).asType(MethodType.methodType(boolean.class, configType));
+                // MezzConfig values (JEI 15.60+, 19.55+), then JEI's own config values (19.38-19.54).
+                ReflectiveOperationException last = missingLegacyGetter;
+                for (String[] candidate : new String[][]{{"net.mezzdev.config.api.value.IConfigValue", "get"},
+                    {"mezz.jei.api.runtime.config.IJeiConfigValue", "getValue"}}) {
+                    try {
+                        Class<?> valueType = Class.forName(candidate[0]);
+                        MethodHandle value = lookup.findVirtual(configType, valueName, MethodType.methodType(valueType));
+                        MethodHandle get = lookup.findVirtual(valueType, candidate[1], MethodType.methodType(Object.class));
+                        return MethodHandles.filterReturnValue(value, get).asType(MethodType.methodType(boolean.class, configType));
+                    } catch (ReflectiveOperationException missing) {
+                        last = missing;
+                    }
+                }
+                throw last;
             }
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Unsupported tooltip setting: " + valueName, failure);

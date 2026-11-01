@@ -51,7 +51,7 @@ neoForge {
     }
 }
 
-sourceSets.main { java.exclude("**/IngredientFilterMixin.java") }
+sourceSets.main { java.exclude("**/IngredientFilterMixin.java", "**/IngredientFilterIncrementalMixin.java") }
 
 repositories {
     mavenCentral()
@@ -99,12 +99,12 @@ tasks.processResources {
     filesMatching("$modId.mixins.json") {
         // Stonecutter preprocesses Java; select the new ABI's injectors in the JSON separately.
         filter { line ->
-            if (line.trim() == "\"IngredientFilterModernMixin\","
-                || line.trim() == "\"JeiGuiRenderGuardModernMixin\","
+            // JEI 29 ships no ten- or eleven-argument incremental filter, nor a single-argument search builder.
+            if (line.trim() in setOf("\"IngredientFilterMixin\",", "\"IngredientFilterModernMixin\",",
+                    "\"IngredientFilterIncrementalMixin\",", "\"JeiNativeSearchBuilderMixin\",",
+                    "\"JeiGuiRenderGuardModernMixin\",")
                 || line.trim().startsWith("\"refmap\"")) ""
-            else line.replace("\"IngredientFilterMixin\"", "\"IngredientFilter26Mixin\"")
-                .replace("\"JeiNativeSearchBuilderMixin\"", "\"JeiNativeSearchBuilder26Mixin\"")
-                .replace("\"JeiGuiRenderGuardMixin\"", "\"JeiGuiRenderGuard26Mixin\"")
+            else line.replace("\"JeiGuiRenderGuardMixin\"", "\"JeiGuiRenderGuard26Mixin\"")
         }
     }
 }
@@ -129,6 +129,7 @@ val tooltipTests = listOf(
     "config.TooltipPluginThreadPolicyTest",
     "integration.TooltipMineColoniesAttributesTest",
     "index.TooltipDeferredStorageTest",
+    "index.TooltipDirectSearchStorageTest",
     "runtime.TooltipUiRefreshBatchTest",
     "index.TooltipPipelineTest",
     "runtime.TooltipBuildGateTest",

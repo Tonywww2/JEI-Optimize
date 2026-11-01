@@ -34,8 +34,9 @@ public final class JeiMainThreadPluginPolicy {
             && "Registering Runtime".equals(phase)) {
             return true;
         }
-        // Ender IO removes runtime ingredients while registering its recipes.
-        if ("enderio:base".equals(pluginUid) && "Registering recipes".equals(phase)) {
+        // These plugins remove runtime ingredients while registering their recipes.
+        if (("enderio:base".equals(pluginUid) || "sgjourney:jei_plugin".equals(pluginUid))
+            && "Registering recipes".equals(phase)) {
             return true;
         }
         // Minecraft 26.1+ font measurement can upload glyphs when categories build their UI

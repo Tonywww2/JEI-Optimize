@@ -53,11 +53,6 @@ public abstract class AnvilRepresentativeContextMixin {
         require = 1
     )
     private static void jeiOptimize$endRepresentativeSelection(
-        IVanillaRecipeFactory vanillaRecipeFactory,
-        IIngredientManager ingredientManager,
-        //? if >=26.1 {
-        /*net.minecraft.util.context.ContextMap contextMap,
-        *///?}
         CallbackInfoReturnable<List<?>> callbackInfo
     ) {
         JeiRecipeGenerationLimiter.endAnvil();
