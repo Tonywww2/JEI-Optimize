@@ -46,6 +46,7 @@ public final class JeiOptExecutors {
 
     private static final Object JEI_START_LOCK = new Object();
     private static final ThreadLocal<JeiStartTask> CURRENT_JEI_START = new ThreadLocal<>();
+    private static volatile Thread activeJeiStartThread;
     private static ExecutorService jeiStartExecutor;
     private static JeiStartTask latestJeiStart;
 
@@ -70,6 +71,7 @@ public final class JeiOptExecutors {
             ExecutorService executor = jeiStartExecutorLocked();
             FutureTask<Void> future = new FutureTask<>(() -> {
                 CURRENT_JEI_START.set(task);
+                activeJeiStartThread = Thread.currentThread();
                 try {
                     checkJeiStartActive();
                     runnable.run();
@@ -77,6 +79,7 @@ public final class JeiOptExecutors {
                 } finally {
                     JeiOptRuntimePublication.clearPendingCallbacks();
                     CURRENT_JEI_START.remove();
+                    activeJeiStartThread = null;
                     retireJeiStartExecutor(task, executor);
                 }
                 return null;
@@ -112,7 +115,8 @@ public final class JeiOptExecutors {
     }
 
     public static boolean isJeiStartThread() {
-        return CURRENT_JEI_START.get() != null;
+        // Startup tasks are serialized, including cancelled tasks that have not exited yet.
+        return Thread.currentThread() == activeJeiStartThread;
     }
 
     public static long currentJeiStartGeneration() {

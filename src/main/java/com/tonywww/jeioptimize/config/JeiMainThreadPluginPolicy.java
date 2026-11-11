@@ -22,7 +22,7 @@ public final class JeiMainThreadPluginPolicy {
     private JeiMainThreadPluginPolicy() {
     }
 
-    public static boolean requiresMainThread(String pluginUid, String phase, boolean fontBakingRequiresMainThread) {
+    public static boolean requiresMainThread(String pluginUid, String phase, boolean fontMeasurementRequiresMainThread) {
         if (pluginUid == null || "blue_skies:jei_plugin".equals(pluginUid)
             || "delightful:jei_plugin".equals(pluginUid)) {
             return true;
@@ -39,9 +39,10 @@ public final class JeiMainThreadPluginPolicy {
             && "Registering recipes".equals(phase)) {
             return true;
         }
-        // Minecraft 26.1+ font measurement can upload glyphs when categories build their UI
-        // or when Occultism lays out ritual text during recipe registration.
-        return fontBakingRequiresMainThread && ("Registering categories".equals(phase)
+        // Categories measure text while building their UI, and Occultism lays out ritual text during recipe
+        // registration. Both stay on the client thread on Minecraft 26.1+, where measuring can upload glyphs,
+        // and wherever the font's text measurement has been replaced by a render-thread-only engine.
+        return fontMeasurementRequiresMainThread && ("Registering categories".equals(phase)
             || "occultism:jei".equals(pluginUid) && "Registering recipes".equals(phase));
     }
 

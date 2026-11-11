@@ -193,6 +193,7 @@ val tooltipTests = listOf(
     "runtime.TooltipUiRefreshBatchTest",
     "index.TooltipPipelineTest",
     "runtime.TooltipBuildGateTest",
+    "runtime.TooltipStartupThreadGuardTest",
     "index.TooltipBackendTest",
     "index.TooltipUidCompatibilityTest",
     "runtime.TooltipCaptureContextTest",

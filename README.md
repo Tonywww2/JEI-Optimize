@@ -17,11 +17,11 @@ In large modpacks, JEI spends several seconds building its ingredient search ind
 
 - **Client-tick-budgeted ingredient filter build** — `asyncIngredientFilter` (on by default)
 
-  JEI's "Building ingredient filter" step (its search index over every item and fluid) normally runs on the main thread and blocks loading for several seconds in large packs. This mod builds an isolated index in real chunks on worker threads after world entry. The inventory shows completed chunks in a progress bar; at 100%, the client atomically swaps the finished index and refreshes the sidebar once. If the worker build fails, it falls back to JEI's synchronous build.
+  JEI's "Building ingredient filter" step (its search index over every item and fluid) normally runs on the main thread and blocks loading for several seconds in large packs. This mod fills the index in small steps on client ticks after world entry, checking a time budget after every ingredient, so no single frame carries the whole build. The inventory shows the progress in a bar; at 100%, the finished index is published and the sidebar refreshes once.
 
   Visible effect: the game remains responsive while the bar advances, and the JEI item list appears complete in one update instead of repeatedly rebuilding partial pages.
 
-  On JEI builds with Lucene search (15.73+, 19.68+, 29.51+), ingredients are added to JEI's own search on client ticks, then each search storage writes its index on a separate tick before the sidebar appears. Builds that create the whole search in one factory call (15.24-15.72, 19.42-19.67, 29.43-29.50) receive an empty search that is filled the same way, with JEI's bulk builders kept open until the last ingredient; JEI 19.37-19.39 collect the constructor's individual adds instead.
+  On JEI builds with Lucene search (15.73+, 19.68+, 29.51+), ingredients are added to JEI's own search on client ticks, then each search storage writes its index on a separate tick before the sidebar appears. Builds that create the whole search in one factory call (15.24-15.72, 19.42-19.67, 29.43-29.50) receive an empty search that is filled the same way, with JEI's bulk builders kept open until the last ingredient; JEI 19.37-19.39 collect the constructor's individual adds instead. On Lucene-based builds, a failed budgeted build publishes JEI's own synchronous search instead.
 
   While this progress panel is visible, JEI-specific keyboard and mouse actions are temporarily
   ignored because JEI has registered those listeners but has not published the runtime they need.
@@ -43,28 +43,30 @@ Every optimization sits behind a config flag and degrades safely to JEI's stock 
 
 ## Results
 
-Measured in a large modpack (roughly 21,000 items and fluids and 34,000 vanilla-type recipes), entering the same world on the same machine with the optimizations off vs on:
+An early measurement from version 0.2.0 (July 2026), in a large modpack (roughly 21,000 items and fluids and 34,000 vanilla-type recipes), entering the same world on the same machine with the optimizations off vs on:
 
 | JEI startup timer | Optimizations off | Optimizations on |
 |-------------------|-------------------|------------------|
 | Building runtime | 5.18 s | 0.55 s |
 | Starting JEI (total) | 10.7 s | 6.4 s |
 
-The ingredient search index (the biggest single cost) moves off the main thread: JEI's on-thread "Building ingredient filter" step drops from several seconds to about 0.1 s, and the real index build (about 8 s here) runs on worker threads after you are already in the world.
+That version built the search index on worker threads. JEI startup has since moved to one dedicated background thread and the index is now filled on client ticks, so the table describes the early design rather than the current one.
+
+In All the Mods 9 (about 90,000 ingredients), the 0.14.0 startup fixes cut JEI's own startup timer from 305 s to 218 s and its longest frame from 166 s to 7.5 s compared with 0.13.8; see [docs/tasks/atm9-startup-remediation.md](docs/tasks/atm9-startup-remediation.md).
 
 Results vary with hardware and pack size. Measure your own with `scripts/measure-optimizations.ps1` (see [docs/optimization-measurement.md](docs/optimization-measurement.md)).
 
 ## Requirements
 
-| Minecraft | Loader | JEI |
-|-----------|--------|-----|
-| 1.20.1 | Forge 47.4.4+ | 15.20.0.120 |
-| 1.21.1 | NeoForge 21.1.x | 19.27.0.340 |
-| 26.1.2 | NeoForge 26.1.2.109+ | 29.43.0.100+ |
+| Minecraft | Loader | JEI (built against) | Released JEI checked |
+|-----------|--------|---------------------|----------------------|
+| 1.20.1 | Forge 47.4.4+ | 15.20.0.120 | 15.20 - 15.74 |
+| 1.21.1 | NeoForge 21.1.x | 19.27.0.340 | 19.27 - 19.70 |
+| 26.1.2 | NeoForge 26.1.2.109+ | 29.43.0.100+ | 29.43 - 29.53 |
 
 Client-side only. JEI is a required dependency. The Minecraft 26.1.2 build accepts JEI 29.43.0.100 and newer, and is compiled and tested with JEI 29.43.0.107. It also requires Java 25 and JEI's MezzConfig dependency (0.6.3 for JEI 29.43.0.107).
 
-Because the mod hooks JEI's internal classes, a very different JEI build may move the internals it patches. Use the listed versions or rebuild the mod against your JEI if its internals change.
+Because the mod hooks JEI's internal classes, each hook first checks that the installed JEI still has the exact internals it needs; when one has changed, that optimization switches itself off and JEI keeps its normal behavior. For 0.14.7, one released JEI build per minor version in the ranges above was checked against these gates.
 
 ## Configuration
 
@@ -75,6 +77,8 @@ the new file does not exist. The legacy file is left untouched and never overwri
 JEI's built-in creative-tab enumeration and GUI runtime construction stay on the client thread
 automatically and do not need entries in `mainThreadPlugins`. The same applies to known recipe
 callbacks that modify runtime ingredients or, on Minecraft 26.1.2, lay out ritual text using fonts.
+Category registration measures text, so it also moves to the client thread when another mod has
+replaced the client font's text measurement; replacement layout engines may only work on the render thread.
 
 | Option | Section | Default | Description |
 |--------|---------|---------|-------------|
@@ -152,13 +156,13 @@ The upload token is read from the `CURSEFORGE_TOKEN` environment variable, or `c
 
 ## How it works
 
-The mod is Mixin-based and hooks JEI's own internal classes (`@Pseudo` mixins with `remap = false`), so it is tied to a specific JEI version. Every hook checks its config flag (and the master `enabled`) first; when a flag is off the hook is inert and JEI runs unchanged.
+The mod is Mixin-based and hooks JEI's own internal classes (`@Pseudo` mixins with `remap = false`). Before a hook is applied, `JeiOptMixinPlugin` checks the installed JEI's bytecode for the exact members and call shapes it needs; a hook whose target has changed stays off. Every hook also checks its config flag (and the master `enabled`) first; when a flag is off the hook is inert and JEI runs unchanged.
 
 ### Budgeted ingredient filter build (`asyncIngredientFilter`)
 
 `IngredientFilterMixin` targets JEI's `IngredientFilter` (the ten-argument constructor; `IngredientFilterIncrementalMixin`, `IngredientFilterFactoryMixin` and `IngredientFilterDirectSearchMixin` cover the later constructor shapes, and `JeiOptMixinPlugin` applies exactly one of them):
 
-1. **Skip the constructor's eager indexing loop.** A `@Redirect` suppresses JEI's normal per-ingredient insertion while the dedicated startup path is active.
+1. **Skip the constructor's eager indexing.** Depending on the JEI build, an injector replaces JEI's per-ingredient insertion or its whole-search construction with an empty search while the dedicated startup path is active.
 2. **Populate one isolated index in safe steps.** `AsyncIngredientFilterBuilder.buildBudgetedAsync(...)` runs visibility and search insertion work from the client tick queue, checking the deadline after every ingredient. Third-party tooltip, tag, creative-tab, and color helpers never run on the startup or worker threads.
 3. **Publish only the complete filter.** The JEI startup thread waits while the render thread keeps ticking. Once the isolated index is complete, the constructor installs it and JEI later publishes the whole runtime on the client thread.
 
@@ -214,6 +218,92 @@ category's bookmark-first and craftable-first sorting. Newer JEI keeps its upstr
 ### Diagnostics
 
 `pluginTiming` and `registrationCounts` add per-plugin, per-phase JEI startup timing and registration-count logging. They are off by default and cost nothing when off; the measurement script turns them on to read the numbers.
+
+## Development and AI assistance
+
+Just Enough Threads is developed with the help of AI coding agents. The maintainer and the agents
+split the work as follows.
+
+### Maintainer
+
+- **Architecture and key decisions.** One dedicated thread runs JEI startup serially, plugin
+  callbacks never run concurrently, each start has a cancellable generation, and the runtime is
+  published atomically on the client thread. Every optimization has its own switch and falls back to
+  stock JEI when JEI's internals differ.
+- **Optimization design.** What to optimize, the design of each optimization, its defaults, and
+  approval of every change.
+- **Real-world testing in SenDimsBanForges (SDBF).** Releases run in this large production modpack,
+  and its logs drive the fixes. SDBF found problems that development clients and automated checks
+  missed:
+  - a key press reaching JEI's input listeners before its runtime was published (fixed in 0.9.1);
+  - a production-only method name that left the 0.13.5 task-pump guard switched off (fixed in
+    0.13.6; a later SDBF launch confirmed the guard applied in production);
+  - fuel recipe compaction failing on optimized JEI 15.74 builds, and a recipe callback removing
+    runtime ingredients off the client thread (fixed in 0.14.7);
+  - JEI failing to start when another mod replaced the game's text layout engine (fixed in 0.14.8).
+
+### AI agents
+
+Working from the maintainer's designs, the agents did the hands-on work:
+
+- **Code:** the startup runtime (executor, generations, client-tick work queue), configuration and
+  diagnostics, the loading progress panel, the budgeted ingredient filter build for each JEI filter
+  shape, the tooltip search pipeline, the recipe compaction and cache implementations, the plugin
+  thread-routing rules, and bug fixes.
+- **Mixins:** the injectors; the bytecode checks in `JeiOptMixinPlugin` that pick exactly one variant
+  per JEI build; adaptations to changed JEI internals (JEI 15.48 anvil, 15.49 grindstone, 19.56
+  config values, 15.74 optimized bytecode, Lucene search); and the optional third-party integrations
+  with all-or-nothing contracts.
+- **Cross-platform:** the Stonecutter build for Forge 1.20.1 and NeoForge 1.21.1, the 26.1.2 port
+  (ModDevGradle, Java 25, JEI 29), production and development names, loader differences, and the
+  publishing scripts.
+- **Testing and performance verification:** the regression suites, bytecode checks against released
+  JEI and third-party jars (30 JEI releases for 0.14.7), compatibility test scripts and
+  development-client runs, benchmark and memory-study tooling, ATM9 measurements, and log analysis,
+  including the SDBF logs.
+
+### Outside contributions
+
+- PR #5 by Mysticpasta1 added parallel plugin dispatch; it was removed in 0.8.0.
+- PR #17 by Hans guards JEI 19.57+ overlay rendering until the runtime is published.
+- The JEED effect-click guard follows the narrow design from JEED pull request 77.
+- Bug reports from players.
+
+## 开发与 AI 协作
+
+Just Enough Threads 在 AI 编程代理的协助下开发。维护者与 AI 代理的分工如下。
+
+### 维护者
+
+- **架构与关键决策。** 由一条专用线程串行执行 JEI 启动，插件回调绝不并发，每次启动都有可取消的代际，
+  runtime 在客户端线程上原子发布。每项优化都有独立开关，JEI 内部结构不符时回退到原版 JEI 的行为。
+- **优化方案设计。** 决定优化什么、每项优化的方案与默认值，并审批每一项改动。
+- **在 SenDimsBanForges（SDBF）中的实际测试。** 每个版本都在这个大型实际整合包里运行，修复以它的日志为依据。
+  SDBF 发现了开发客户端和自动检查都没有发现的问题：
+  - JEI 的 runtime 发布前，按键事件已经进入它的输入监听器（0.9.1 修复）；
+  - 一个只在正式环境出现的方法名让 0.13.5 的任务泵守卫没有生效（0.13.6 修复，之后一次 SDBF 启动确认守卫已在正式环境生效）；
+  - 燃料配方压缩在经过优化的 JEI 15.74 构建上失效，以及一个配方回调在客户端线程之外移除运行时物品（0.14.7 修复）；
+  - 其他模组替换了游戏的文字排版引擎后，JEI 无法启动（0.14.8 修复）。
+
+### AI 代理
+
+AI 代理按照维护者的设计完成具体工作：
+
+- **代码：** 启动运行时（执行器、代际、客户端 tick 任务队列）、配置与诊断、加载进度面板、针对各种 JEI
+  过滤器结构的分批索引构建、tooltip 搜索管线、配方压缩与缓存的实现、插件线程路由规则，以及各项 bug 修复。
+- **Mixin：** 各个注入器；`JeiOptMixinPlugin` 中为每个 JEI 构建只选用一种变体的字节码检查；对 JEI 内部变化的适配
+  （JEI 15.48 铁砧、15.49 砂轮、19.56 配置值、15.74 优化后的字节码、Lucene 搜索）；以及采用「全有或全无」契约的可选第三方集成。
+- **跨平台：** Forge 1.20.1 与 NeoForge 1.21.1 的 Stonecutter 构建、26.1.2 移植（ModDevGradle、Java 25、JEI 29）、
+  正式环境与开发环境的名称、加载器差异，以及发布脚本。
+- **测试与性能验证：** 回归测试套件、对已发布的 JEI 与第三方 jar 做字节码检查（0.14.7 覆盖 30 个 JEI 版本）、
+  兼容性测试脚本与开发客户端实测、基准测试与内存研究工具、ATM9 测量，以及日志分析（包括 SDBF 的日志）。
+
+### 外部贡献
+
+- Mysticpasta1 的 PR #5 加入了并行插件分派，已在 0.8.0 移除。
+- Hans 的 PR #17 在 runtime 发布前保护 JEI 19.57+ 的界面渲染。
+- JEED 效果点击守卫沿用了 JEED PR 77 的窄范围设计。
+- 玩家提交的问题报告。
 
 ## License
 

@@ -1,19 +1,32 @@
 package com.tonywww.jeioptimize.config;
 
+import com.tonywww.jeioptimize.runtime.JeiOptTextMeasurement;
+
 public final class TooltipPluginThreadPolicyTest {
     public static void main(String[] args) {
+        //? if >=26.1 {
+        /*check(!JeiOptTextMeasurement.usesVanillaMeasurement(Object.class),
+            "Minecraft 26.1+ never treats text measurement as safe off the render thread");
+        *///?} else {
+        check(JeiOptTextMeasurement.usesVanillaMeasurement(net.minecraft.client.StringSplitter.class),
+            "vanilla text measurement keeps category registration on the startup thread");
+        check(!JeiOptTextMeasurement.usesVanillaMeasurement(Object.class),
+            "a replaced text measurement engine routes category registration to the client thread");
+        check(!JeiOptTextMeasurement.usesVanillaMeasurement(null),
+            "an unavailable client font keeps the conservative route");
+        //?}
         check(JeiMainThreadPluginPolicy.requiresMainThread("enderio:base", "Registering recipes", true),
             "runtime ingredient removal must use the client thread with an existing config");
         check(JeiMainThreadPluginPolicy.requiresMainThread("enderio:base", "Registering recipes", false),
             "runtime ingredient removal also requires the client thread on older Minecraft");
         check(JeiMainThreadPluginPolicy.requiresMainThread("occultism:jei", "Registering recipes", true),
-            "ritual text layout must be allowed to upload glyphs on Minecraft 26.1+");
+            "ritual text layout stays on the client thread when measurement requires it");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("occultism:jei", "Registering recipes", false),
-            "older font APIs do not require the new ritual recipe routing");
+            "vanilla text measurement does not require ritual recipe routing");
         check(JeiMainThreadPluginPolicy.requiresMainThread("example:plugin", "Registering categories", true),
-            "category constructors can upload glyphs before recipe registration");
+            "category constructors measure text before recipe registration");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("example:plugin", "Registering categories", false),
-            "older category registration stays eligible for background execution");
+            "category registration stays eligible for background execution with vanilla text measurement");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("example:plugin", "Registering recipes", true),
             "ordinary recipe plugins retain background execution");
         check(JeiMainThreadPluginPolicy.requiresMainThread("sgjourney:jei_plugin", "Registering recipes", false),

@@ -11,6 +11,7 @@ import com.tonywww.jeioptimize.recipe.JeiRecipeGenerationLimiter;
 import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
+import com.tonywww.jeioptimize.runtime.JeiOptTextMeasurement;
 import mezz.jei.api.IModPlugin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -51,13 +52,8 @@ public abstract class PluginCallerMixin {
         JeiOptExecutors.checkJeiStartActive();
         boolean isAliPlugin = ALI_PLUGIN_CLASS.equals(modPlugin.getClass().getName());
         String pluginUid = jeiOptimize$safePluginUid(modPlugin);
-        //? if >=26.1 {
-        /*boolean fontBakingRequiresMainThread = true;
-        *///?} else {
-        boolean fontBakingRequiresMainThread = false;
-        //?}
         boolean requiresMainThread = isAliPlugin
-            || JeiMainThreadPluginPolicy.requiresMainThread(pluginUid, title, fontBakingRequiresMainThread)
+            || JeiMainThreadPluginPolicy.requiresMainThread(pluginUid, title, JeiOptTextMeasurement.requiresClientThread())
             || JeiOptFeatureFlags.pluginRequiresMainThread(pluginUid);
         Runnable pluginCall = () -> {
             try {

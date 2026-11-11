@@ -4,6 +4,21 @@ All notable changes to Just Enough Threads are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.14.8
+
+### Changed
+
+- High-frequency profiler and client-task guards identify the JEI startup thread through a volatile
+  thread reference, avoiding thread-local lookups. The reference remains active until the startup
+  task exits, including cancellation cleanup, and is released before its executor is retired.
+
+### Fixed
+
+- JEI no longer fails to start when another mod replaces the client font's text measurement with a
+  render-thread-only layout engine. Category registration measures text while building category
+  screens, so it now runs on the client thread whenever the client font does not use vanilla text
+  measurement. Packs with vanilla text measurement keep it on the startup thread.
+
 ## 0.14.7
 
 ### Added
