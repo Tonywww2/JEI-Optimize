@@ -36,7 +36,11 @@ public abstract class GrindstoneDisenchantLegacyMixin {
     }
     //?} else {
     /*@WrapOperation(
-        method = "getDisenchantRecipes(Lmezz/jei/common/platform/IPlatformRecipeHelper;)Ljava/util/stream/Stream;",
+        // JEI 19.27 and JEI 19.36-19.50.
+        method = {
+            "getDisenchantRecipes(Lmezz/jei/common/platform/IPlatformRecipeHelper;)Ljava/util/stream/Stream;",
+            "getDisenchantRecipes(Lmezz/jei/common/platform/IPlatformRecipeHelper;Lmezz/jei/common/platform/IPlatformIngredientHelper;Lnet/minecraft/world/inventory/GrindstoneMenu;)Ljava/util/stream/Stream;"
+        },
         at = @At(
             value = "INVOKE",
             target = "Lmezz/jei/common/platform/IPlatformRecipeHelper;isItemEnchantable(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z"

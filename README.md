@@ -179,6 +179,12 @@ does not intercept Minecraft's global mouse handler, and ordinary inventory slot
 while JEI loads. Other screen extensions need similarly narrow compatibility guards if they access
 unpublished JEI state.
 
+JEI creates a recipe bookmark's category icon while it lays out the bookmark list, and creating the
+icon reads the published runtime. Another mod can trigger that layout before publication, for example
+by refreshing the bookmark list from a container screen right after the player rejoins a world.
+`JeiRecipeBookmarkIconGuardMixin` returns a placeholder of the same size in that case; JEI's own icon
+is created on the placeholder's first draw after the runtime is published.
+
 ### Experimental recipe ingredient pre-resolution (`parallelVanillaRecipes`)
 
 `VanillaRecipesMixin` targets JEI's `VanillaRecipes`:

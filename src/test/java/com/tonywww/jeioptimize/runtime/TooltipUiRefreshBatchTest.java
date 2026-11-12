@@ -1,5 +1,9 @@
 package com.tonywww.jeioptimize.runtime;
 
+import com.tonywww.jeioptimize.ui.JeiOptDeferredBookmarkIcon;
+import mezz.jei.api.gui.drawable.IDrawable;
+import net.minecraft.client.gui.GuiGraphics;
+
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -10,6 +14,7 @@ import java.util.List;
 public final class TooltipUiRefreshBatchTest {
     public static void main(String[] arguments) {
         verifyBookmarkPublication();
+        verifyDeferredBookmarkIcon();
         Object grid = new Object();
         AtomicInteger changes = new AtomicInteger();
         AtomicInteger refreshes = new AtomicInteger();
@@ -109,6 +114,49 @@ public final class TooltipUiRefreshBatchTest {
         } catch (IllegalStateException expected) {}
         check(order.isEmpty(), "failed publication discards bookmark refresh");
         check(!JeiOptUiRefreshBatch.defer(bookmarks, renderBookmark), "failed publication releases scope");
+    }
+
+    private static void verifyDeferredBookmarkIcon() {
+        AtomicBoolean runtime = new AtomicBoolean();
+        AtomicInteger created = new AtomicInteger();
+        AtomicInteger drawn = new AtomicInteger();
+        IDrawable jeiIcon = new IDrawable() {
+            @Override
+            public int getWidth() {
+                return 16;
+            }
+
+            @Override
+            public int getHeight() {
+                return 16;
+            }
+
+            @Override
+            public void draw(GuiGraphics guiGraphics, int xOffset, int yOffset) {
+                drawn.incrementAndGet();
+            }
+        };
+        JeiOptDeferredBookmarkIcon icon = new JeiOptDeferredBookmarkIcon(() -> {
+            check(runtime.get(), "bookmark icon is created only with a published runtime");
+            created.incrementAndGet();
+            return jeiIcon;
+        }, runtime::get);
+        check(icon.getWidth() == 16 && icon.getHeight() == 16, "placeholder keeps the bookmark icon size");
+        icon.draw(null, 0, 0);
+        check(icon.resolve() == null && created.get() == 0 && drawn.get() == 0, "nothing is created or drawn before publication");
+        runtime.set(true);
+        icon.draw(null, 3, 4);
+        icon.draw(null, 3, 4);
+        check(icon.resolve() == jeiIcon && created.get() == 1 && drawn.get() == 2, "JEI icon created once after publication");
+
+        AtomicInteger attempts = new AtomicInteger();
+        JeiOptDeferredBookmarkIcon[] placeholder = new JeiOptDeferredBookmarkIcon[1];
+        placeholder[0] = new JeiOptDeferredBookmarkIcon(() -> {
+            attempts.incrementAndGet();
+            return placeholder[0];
+        }, () -> true);
+        check(placeholder[0].resolve() == null && placeholder[0].resolve() == null && attempts.get() == 2,
+            "a placeholder is never kept as its own icon");
     }
 
     private static void check(boolean condition, String message) {

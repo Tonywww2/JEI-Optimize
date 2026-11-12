@@ -4,6 +4,26 @@ All notable changes to Just Enough Threads are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.14.9
+
+### Fixed
+
+- Compact anvil and grindstone recipes work again on NeoForge 1.21.1. JEI 19.27.0.350 and later changed
+  the anvil enchantment check, and JEI 19.36 and later changed the grindstone generators, so both
+  optimizations had been switching themselves off and JEI generated every combination. Both earlier
+  and later JEI 1.21.1 shapes are now recognized.
+- Generated per-food fluid recipes are compacted on NeoForge 1.21.1 again. The supported tech mod moved
+  its JEI integration in its 1.21.1 releases, so the compaction written for its 1.20.1 releases never
+  applied there. Foods with the same fluid output and leftover container now share one recipe page.
+- Compatibility checks no longer warn about optimizations that do not apply. A recipe-extension fix
+  that targets a JEI 1.20.1 helper, a duplicate-subtype guard for a mod release that no longer
+  duplicates, and the 1.20.1 fluid-recipe compaction on NeoForge now log at debug level instead.
+- JEI no longer crashes with "Jei Runtime has not been created yet" when another mod refreshes the
+  bookmark list while JEI is still loading, for example from a container screen right after the player
+  rejoins a world. JEI creates a recipe bookmark's category icon while it lays out the bookmark list,
+  and that needs the published runtime. Until the runtime is published, recipe bookmarks use a
+  placeholder of the same size; JEI's own icon is created on the first draw afterwards.
+
 ## 0.14.8
 
 ### Changed

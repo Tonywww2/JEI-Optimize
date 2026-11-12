@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = "mezz.jei.library.plugins.vanilla.grindstone.GrindstoneRecipeMaker", remap = false)
 public abstract class GrindstoneDisenchantModernMixin {
     @Inject(
-        //? if >=26.1 {
+        //? if neoforge {
         /*method = "canEnchant(Lmezz/jei/common/platform/IPlatformRecipeHelper;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;Lnet/minecraft/resources/ResourceLocation;)Z",
         *///?} else {
         method = "canEnchant(Lmezz/jei/common/platform/IPlatformRecipeHelper;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/enchantment/Enchantment;Lnet/minecraft/resources/ResourceLocation;)Z",
@@ -29,7 +29,7 @@ public abstract class GrindstoneDisenchantModernMixin {
     private static void jeiOptimize$limitDisenchantmentItems(
         IPlatformRecipeHelper platformHelper,
         ItemStack stack,
-        //? if >=26.1 {
+        //? if neoforge {
         /*net.minecraft.core.Holder<Enchantment> enchantment,
         *///?} else {
         Enchantment enchantment,

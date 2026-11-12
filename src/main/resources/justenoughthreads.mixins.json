@@ -57,6 +57,7 @@
     "compat.IronsSpellsArcaneAnvilMakerMixin",
     "compat.IronsSpellsArcaneAnvilRecipeMixin",
     "compat.MekanismRecipeRegistryHelperMixin",
+    "compat.MekanismJeiLiquificationMixin",
     "compat.MineColoniesJeiPluginMixin",
     "compat.MineColoniesEquipmentTypeEntryMixin",
     //? if forge {
@@ -93,6 +94,7 @@
     "JeiGuiBackgroundRenderGuardModernMixin",
     "JeiGuiRenderGuardMixin",
     "JeiGuiRenderGuardModernMixin",
+    "JeiRecipeBookmarkIconGuardMixin",
     "JeiLoadingOverlayMixin",
     "JeiRecipesGuiGuardMixin",
     "compat.JeedEffectClickGuardMixin",

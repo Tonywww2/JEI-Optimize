@@ -66,6 +66,12 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         MIXIN_PACKAGE + "compat.GeneratorGaloreJeiPluginMixin";
     private static final String MEKANISM_RECIPE_REGISTRY_MIXIN =
         MIXIN_PACKAGE + "compat.MekanismRecipeRegistryHelperMixin";
+    private static final String MEKANISM_LIQUIFICATION_MIXIN =
+        MIXIN_PACKAGE + "compat.MekanismJeiLiquificationMixin";
+    /** Forge 1.20.1 releases. */
+    private static final String MEKANISM_LEGACY_JEI_HELPER_CLASS = "mekanism.client.jei.RecipeRegistryHelper";
+    /** NeoForge 1.21.1 releases. */
+    private static final String MEKANISM_JEI_PLUGIN_CLASS = "mekanism.client.recipe_viewer.jei.MekanismJEI";
     private static final String GTCEU_RECIPE_REGISTRATION_MIXIN =
         MIXIN_PACKAGE + "compat.GtceuRecipeRegistrationMixin";
     private static final String GTCEU_RECIPE_CATEGORY_CLASS =
@@ -145,14 +151,12 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             *///?}
             + ")Ljava/util/List;"
     );
-    private static final Requirement ANVIL_REPRESENTATIVE_CAN_ENCHANT = Requirement.method(
+    /** Forge JEI and early NeoForge 1.21.1 builds pass only the item; later builds add a platform helper. */
+    private static final Requirement ANVIL_REPRESENTATIVE_CAN_ENCHANT = Requirement.methodAnyOf(
         "anvil representative recipes",
         "canEnchant",
-        //? if >=26.1 {
-        /*"(Lmezz/jei/common/platform/IPlatformItemStackHelper;Lnet/minecraft/world/item/ItemStack;)Z"
-        *///?} else {
-        "(Lnet/minecraft/world/item/ItemStack;)Z"
-        //?}
+        "(Lnet/minecraft/world/item/ItemStack;)Z",
+        "(Lmezz/jei/common/platform/IPlatformItemStackHelper;Lnet/minecraft/world/item/ItemStack;)Z"
     );
     private static final InvocationRequirement RECIPE_DEBUG_INVOCATION = new InvocationRequirement(
         "addRecipe",
@@ -180,6 +184,15 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             "registerItemSubtypes",
             "(Lmezz/jei/api/registration/ISubtypeRegistration;)V",
             "net/p3pp3rf1y/sophisticatedstorage/compat/recipeviewers/common/subtypes/SubtypeInterpreters",
+            "getSubtypeInterpreters",
+            "()Ljava/util/Map;"
+        );
+    /** Later Storage in Motion releases read their own subtype table instead of Sophisticated Storage's. */
+    private static final InvocationRequirement STORAGE_IN_MOTION_OWN_SUBTYPE_TABLE_INVOCATION =
+        new InvocationRequirement(
+            "registerItemSubtypes",
+            "(Lmezz/jei/api/registration/ISubtypeRegistration;)V",
+            "net/p3pp3rf1y/sophisticatedstorageinmotion/compat/recipeviewers/common/subtypes/SubtypeInterpreters",
             "getSubtypeInterpreters",
             "()Ljava/util/Map;"
         );
@@ -232,6 +245,13 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         "mezz/jei/api/registration/IRecipeRegistration",
         "addRecipes",
         "(Lmezz/jei/api/recipe/RecipeType;Ljava/util/List;)V"
+    );
+    private static final InvocationRequirement MEKANISM_LIQUIFICATION_INVOCATION = new InvocationRequirement(
+        "registerRecipes",
+        "(Lmezz/jei/api/registration/IRecipeRegistration;)V",
+        "mekanism/client/recipe_viewer/RecipeViewerUtils",
+        "getLiquificationRecipes",
+        "()Ljava/util/Map;"
     );
     private static final Requirement GTCEU_REGISTER_RECIPES = Requirement.method(
         "GTCEu recipe registration batching",
@@ -365,22 +385,28 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         "canEnchant",
         "(Lmezz/jei/common/platform/IPlatformRecipeHelper;"
             + "Lnet/minecraft/world/item/ItemStack;"
-            //? if >=26.1 {
+            //? if neoforge {
             /*+ "Lnet/minecraft/core/Holder;"
             *///?} else {
             + "Lnet/minecraft/world/item/enchantment/Enchantment;"
             //?}
             + "Lnet/minecraft/resources/ResourceLocation;)Z"
     );
+    /** NeoForge 1.21.1 JEI 19.54+ also passes an ingredient helper to the disenchant generator. */
     private static final InvocationRequirement GRINDSTONE_MODERN_INVOCATION = new InvocationRequirement(
         "getDisenchantRecipes",
         "(Lmezz/jei/common/platform/IPlatformRecipeHelper;"
+            //? if forge || >=26.1 {
             + "Lnet/minecraft/world/inventory/GrindstoneMenu;)Ljava/util/stream/Stream;",
+            //?} else {
+            /*+ "Lmezz/jei/common/platform/IPlatformIngredientHelper;"
+            + "Lnet/minecraft/world/inventory/GrindstoneMenu;)Ljava/util/stream/Stream;",
+            *///?}
         "mezz/jei/library/plugins/vanilla/grindstone/GrindstoneRecipeMaker",
         "canEnchant",
         "(Lmezz/jei/common/platform/IPlatformRecipeHelper;"
             + "Lnet/minecraft/world/item/ItemStack;"
-            //? if >=26.1 {
+            //? if neoforge {
             /*+ "Lnet/minecraft/core/Holder;"
             *///?} else {
             + "Lnet/minecraft/world/item/enchantment/Enchantment;"
@@ -400,6 +426,16 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         new InvocationRequirement(
             "getDisenchantRecipes",
             "(Lmezz/jei/common/platform/IPlatformRecipeHelper;)Ljava/util/stream/Stream;",
+            "mezz/jei/common/platform/IPlatformRecipeHelper",
+            "isItemEnchantable",
+            "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z"
+        ),
+        // NeoForge 1.21.1 JEI 19.36-19.50.
+        new InvocationRequirement(
+            "getDisenchantRecipes",
+            "(Lmezz/jei/common/platform/IPlatformRecipeHelper;"
+                + "Lmezz/jei/common/platform/IPlatformIngredientHelper;"
+                + "Lnet/minecraft/world/inventory/GrindstoneMenu;)Ljava/util/stream/Stream;",
             "mezz/jei/common/platform/IPlatformRecipeHelper",
             "isItemEnchantable",
             "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/Holder;)Z"
@@ -780,6 +816,65 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         List.of(new InvocationTargetRequirement(
             "mekanism.client.jei.RecipeRegistryHelper",
             MEKANISM_ADD_RECIPES_INVOCATION
+        ))
+    );
+    private static final AtomicFeature MEKANISM_LIQUIFICATION_FEATURE = new AtomicFeature(
+        "Mekanism Nutritional Liquifier compaction",
+        List.of(
+            new TargetRequirement(
+                "mekanism.common.recipe.impl.NutritionalLiquifierIRecipe",
+                List.of(Requirement.method(
+                    "",
+                    "<init>",
+                    "(Lmekanism/api/recipes/ingredients/ItemStackIngredient;"
+                        + "Lnet/neoforged/neoforge/fluids/FluidStack;Lnet/minecraft/world/item/ItemStack;)V"
+                ))
+            ),
+            new TargetRequirement(
+                "mekanism.api.recipes.basic.BasicItemStackToFluidOptionalItemRecipe",
+                List.of(
+                    Requirement.method(
+                        "", "getInput", "()Lmekanism/api/recipes/ingredients/ItemStackIngredient;"),
+                    Requirement.method(
+                        "",
+                        "getOutputRaw",
+                        "()Lmekanism/api/recipes/ItemStackToFluidOptionalItemRecipe$FluidOptionalItemOutput;"
+                    )
+                )
+            ),
+            new TargetRequirement(
+                "mekanism.api.recipes.ItemStackToFluidOptionalItemRecipe$FluidOptionalItemOutput",
+                List.of(
+                    Requirement.method("", "fluid", "()Lnet/neoforged/neoforge/fluids/FluidStack;"),
+                    Requirement.method("", "optionalItem", "()Lnet/minecraft/world/item/ItemStack;")
+                )
+            ),
+            new TargetRequirement(
+                "mekanism.api.recipes.ingredients.InputIngredient",
+                List.of(Requirement.method("", "getRepresentations", "()Ljava/util/List;"))
+            ),
+            new TargetRequirement(
+                "mekanism.api.recipes.ingredients.creator.IngredientCreatorAccess",
+                List.of(Requirement.method(
+                    "",
+                    "item",
+                    "()Lmekanism/api/recipes/ingredients/creator/IItemStackIngredientCreator;"
+                ))
+            ),
+            new TargetRequirement(
+                "mekanism.api.recipes.ingredients.creator.IItemStackIngredientCreator",
+                List.of(Requirement.method(
+                    "",
+                    "from",
+                    "(Lnet/minecraft/world/item/crafting/Ingredient;I)"
+                        + "Lmekanism/api/recipes/ingredients/ItemStackIngredient;"
+                ))
+            )
+        ),
+        List.of(new InvocationTargetRequirement(
+            MEKANISM_JEI_PLUGIN_CLASS,
+            MEKANISM_LIQUIFICATION_INVOCATION,
+            1
         ))
     );
     private static final AtomicFeature GTCEU_RECIPE_REGISTRATION_FEATURE = new AtomicFeature(
@@ -1183,6 +1278,14 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                 && Requirement.method("", "drawForScreenBackground", "(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/gui/GuiGraphics;)V").isPresentIn(handler)
                 && Requirement.method("", "drawForScreenForeground", "(Lnet/minecraft/client/gui/screens/Screen;Lnet/minecraft/client/gui/GuiGraphics;II)V").isPresentIn(handler);
         }
+        if ((MIXIN_PACKAGE + "JeiRecipeBookmarkIconGuardMixin").equals(mixinClassName)) {
+            boolean compatible = hasRuntimeAccessContract(readTarget("mezz.jei.common.Internal"))
+                && hasRecipeBookmarkIconContract(readTarget(targetClassName));
+            if (!compatible) {
+                LOGGER.info("JEI recipe bookmark icon guard disabled: this JEI build has no verified bookmark icon ABI");
+            }
+            return compatible;
+        }
         if (MINECOLONIES_ATTRIBUTE_MODIFIERS_MIXIN.equals(mixinClassName)) {
             return readEarlyBoolean("fixMineColoniesAttributeModifiers", true)
                 && hasPluginCallbackRoutingContract(readTarget("mezz.jei.library.load.PluginCaller"))
@@ -1322,6 +1425,33 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
 
+        if (MEKANISM_RECIPE_REGISTRY_MIXIN.equals(mixinClassName)) {
+            //? if forge {
+            if (readTarget(MEKANISM_LEGACY_JEI_HELPER_CLASS) == null) {
+                LOGGER.debug("JEI Optimize skipped Mekanism Nutritional Liquifier compaction: this Mekanism JEI integration is not installed.");
+                return false;
+            }
+            //?} else {
+            /*LOGGER.debug("JEI Optimize skipped the Forge Mekanism Nutritional Liquifier variant on NeoForge.");
+            return false;
+            *///?}
+        }
+        if (MEKANISM_LIQUIFICATION_MIXIN.equals(mixinClassName)) {
+            return shouldApplyMekanismLiquificationMixin();
+        }
+        if (STORAGE_IN_MOTION_SUBTYPE_MIXIN.equals(mixinClassName)) {
+            StorageInMotionSubtypes subtypes =
+                classifyStorageInMotionSubtypes(readTarget(STORAGE_IN_MOTION_JEI_PLUGIN_CLASS));
+            if (subtypes == StorageInMotionSubtypes.NOT_INSTALLED) {
+                LOGGER.debug("JEI Optimize skipped the Storage in Motion subtype guard: Storage in Motion is not installed.");
+                return false;
+            }
+            if (subtypes == StorageInMotionSubtypes.OWN_TABLE) {
+                LOGGER.debug(
+                    "JEI Optimize skipped the Storage in Motion subtype guard: this release registers its own subtype table.");
+                return false;
+            }
+        }
         AtomicFeature atomicFeature = ATOMIC_FEATURES.get(mixinClassName);
         if (atomicFeature != null
             && !isAtomicFeatureCompatible(atomicFeature, VARIANTS.contains(mixinClassName))) {
@@ -1513,6 +1643,30 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                 }
             }
             return activeChecks == 1 && settingReads == 1 && layoutUpdates == 1;
+        }
+        return false;
+    }
+
+    /**
+     * JEI 15.20-15.74, 19.27-19.70 and 29.43-29.53 create a recipe bookmark's category icon in
+     * {@code createRenderOverlay()}, and that icon's constructor reads the published runtime.
+     */
+    static boolean hasRecipeBookmarkIconContract(ClassNode element) {
+        if (element == null || !"mezz/jei/gui/overlay/elements/RecipeBookmarkElement".equals(element.name)) {
+            return false;
+        }
+        for (MethodNode method : element.methods) {
+            if (!method.name.equals("createRenderOverlay")
+                || !method.desc.equals("()Lmezz/jei/api/gui/drawable/IDrawable;")
+                || (method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                continue;
+            }
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (instruction instanceof TypeInsnNode type && type.getOpcode() == Opcodes.NEW
+                    && type.desc.equals("mezz/jei/gui/overlay/elements/RecipeBookmarkElement$RecipeBookmarkIcon")) {
+                    return true;
+                }
+            }
         }
         return false;
     }
@@ -1965,9 +2119,7 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         }
 
         GrindstoneVariant variant = detectGrindstoneVariant(target);
-        boolean compatible = GRINDSTONE_ENTRY_POINT.isPresentIn(target)
-            && hasExpectedGrindstoneRepairMethod(target)
-            && variant != GrindstoneVariant.NONE;
+        boolean compatible = hasGrindstoneRepresentativeContract(target);
         if (!compatible) {
             if (GRINDSTONE_REPRESENTATIVE_MIXIN.equals(mixinClassName)) {
                 LOGGER.warn(
@@ -1985,6 +2137,19 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             return variant == GrindstoneVariant.MODERN;
         }
         return true;
+    }
+
+    static boolean hasGrindstoneRepresentativeContract(ClassNode target) {
+        return target != null
+            && GRINDSTONE_ENTRY_POINT.isPresentIn(target)
+            && hasExpectedGrindstoneRepairMethod(target)
+            && detectGrindstoneVariant(target) != GrindstoneVariant.NONE;
+    }
+
+    static boolean hasAnvilRepresentativeContract(ClassNode recipeMaker, ClassNode enchantmentData) {
+        return recipeMaker != null && enchantmentData != null
+            && ANVIL_REPRESENTATIVE_ENTRY_POINT.isPresentIn(recipeMaker)
+            && ANVIL_REPRESENTATIVE_CAN_ENCHANT.isPresentIn(enchantmentData);
     }
 
     static GrindstoneVariant detectGrindstoneVariant(ClassNode target) {
@@ -2011,11 +2176,15 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                 + "Lnet/minecraft/world/inventory/GrindstoneMenu;)Ljava/util/stream/Stream;"
         ).isPresentIn(target);
         //?} else {
-        /*return Requirement.method(
+        /*// JEI 19.36+ adds the grindstone menu to the repair generator.
+        return Requirement.methodAnyOf(
             "",
             "getRepairRecipes",
             "(Lmezz/jei/common/platform/IPlatformRecipeHelper;"
-                + "Lmezz/jei/api/runtime/IIngredientManager;)Ljava/util/stream/Stream;"
+                + "Lmezz/jei/api/runtime/IIngredientManager;)Ljava/util/stream/Stream;",
+            "(Lmezz/jei/common/platform/IPlatformRecipeHelper;"
+                + "Lmezz/jei/api/runtime/IIngredientManager;"
+                + "Lnet/minecraft/world/inventory/GrindstoneMenu;)Ljava/util/stream/Stream;"
         ).isPresentIn(target);
         *///?}
     }
@@ -2057,6 +2226,12 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             return false;
         }
         ClassNode helper = readTarget(EXTENDABLE_RECIPE_HELPER_CLASS);
+        if (helper == null) {
+            // JEI 1.21.1 and later no longer have this helper, so there is nothing to reuse.
+            LOGGER.debug("JEI Optimize skipped Sophisticated Storage shulker recipe extension reuse: not needed with this JEI build.");
+            sophisticatedShulkerCompatibility = false;
+            return false;
+        }
         boolean compatible = hasSophisticatedShulkerContract(helper, wrapper);
         sophisticatedShulkerCompatibility = compatible;
         if (!compatible) {
@@ -2065,6 +2240,45 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             );
         }
         return compatible;
+    }
+
+    private boolean shouldApplyMekanismLiquificationMixin() {
+        //? if forge || >=26.1 {
+        return false;
+        //?} else {
+        /*if (readTarget(MEKANISM_JEI_PLUGIN_CLASS) == null) {
+            LOGGER.debug("JEI Optimize skipped Mekanism Nutritional Liquifier compaction: this Mekanism JEI integration is not installed.");
+            return false;
+        }
+        return isAtomicFeatureCompatible(MEKANISM_LIQUIFICATION_FEATURE, false);
+        *///?}
+    }
+
+    /** NeoForge 1.21.1 Mekanism releases. */
+    static boolean hasMekanismLiquificationContract(Function<String, ClassNode> targets) {
+        return checkAtomicFeature(MEKANISM_LIQUIFICATION_FEATURE, targets).compatible();
+    }
+
+    /** Forge 1.20.1 Mekanism releases. */
+    static boolean hasMekanismNutritionalContract(Function<String, ClassNode> targets) {
+        return checkAtomicFeature(MEKANISM_NUTRITIONAL_FEATURE, targets).compatible();
+    }
+
+    enum StorageInMotionSubtypes {
+        NOT_INSTALLED,
+        OWN_TABLE,
+        SHARED_TABLE
+    }
+
+    static StorageInMotionSubtypes classifyStorageInMotionSubtypes(ClassNode plugin) {
+        if (plugin == null) {
+            return StorageInMotionSubtypes.NOT_INSTALLED;
+        }
+        if (SOPHISTICATED_SUBTYPE_TABLE_INVOCATION.countIn(plugin) == 0
+            && STORAGE_IN_MOTION_OWN_SUBTYPE_TABLE_INVOCATION.countIn(plugin) > 0) {
+            return StorageInMotionSubtypes.OWN_TABLE;
+        }
+        return StorageInMotionSubtypes.SHARED_TABLE;
     }
 
     static boolean hasSophisticatedShulkerContract(ClassNode helper, ClassNode wrapper) {
@@ -2349,6 +2563,9 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
     }
 
     private record Requirement(String feature, String memberName, String descriptor, boolean isField) {
+        /** JVM descriptors never contain this character, so it can join alternative descriptors. */
+        private static final String DESCRIPTOR_SEPARATOR = "|";
+
         static Requirement method(String feature, String name, String descriptor) {
             return new Requirement(feature, name, descriptor, false);
         }
@@ -2356,6 +2573,11 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         /** A null descriptor matches on name alone, for methods whose shape differs across JEI versions. */
         static Requirement method(String feature, String name) {
             return new Requirement(feature, name, null, false);
+        }
+
+        /** Matches a method with any one of the listed exact descriptors. */
+        static Requirement methodAnyOf(String feature, String name, String... descriptors) {
+            return new Requirement(feature, name, String.join(DESCRIPTOR_SEPARATOR, descriptors), false);
         }
 
         /** A null descriptor matches on name alone, for members whose type is remapped at runtime. */
@@ -2373,7 +2595,19 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                 return false;
             }
             for (MethodNode method : target.methods) {
-                if (memberName.equals(method.name) && (descriptor == null || descriptor.equals(method.desc))) {
+                if (memberName.equals(method.name) && matchesDescriptor(method.desc)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean matchesDescriptor(String candidate) {
+            if (descriptor == null) {
+                return true;
+            }
+            for (String alternative : descriptor.split(java.util.regex.Pattern.quote(DESCRIPTOR_SEPARATOR), -1)) {
+                if (alternative.equals(candidate)) {
                     return true;
                 }
             }

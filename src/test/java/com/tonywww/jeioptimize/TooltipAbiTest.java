@@ -25,6 +25,8 @@ public final class TooltipAbiTest {
         TooltipReturnCallbackAbiTest.verify();
         verifyPluginCallbackRoutingContract();
         verifyLegacyGridRefreshContract();
+        verifyRecipeBookmarkIconContract();
+        verifyStorageInMotionSubtypeClassification();
         verifyRenderPreparationGuard();
         verifyNativeSearchBuilderContract();
         verifyModernIngredientFilterConstructorContract();
@@ -95,6 +97,7 @@ public final class TooltipAbiTest {
             }
             try (ZipFile archive = new ZipFile(argument)) {
                 TooltipRecipeCatalystAbiTest.verifyArchive(archive);
+                verifyRepresentativeRecipeContracts(archive, argument);
                 TooltipReturnCallbackAbiTest.verifyArchive(archive);
                 var callerEntry = archive.getEntry("mezz/jei/library/load/PluginCaller.class");
                 if (callerEntry != null) {
@@ -151,6 +154,15 @@ public final class TooltipAbiTest {
                     ClassNode internal = new ClassNode();
                     new ClassReader(source).accept(internal, 0);
                     check(JeiOptMixinPlugin.hasRuntimeAccessContract(internal), "released nullable runtime field " + argument);
+                }
+                var bookmarkEntry = archive.getEntry("mezz/jei/gui/overlay/elements/RecipeBookmarkElement.class");
+                check(bookmarkEntry != null, "released recipe bookmark element " + argument);
+                try (InputStream source = archive.getInputStream(bookmarkEntry)) {
+                    ClassNode element = new ClassNode();
+                    new ClassReader(source).accept(element, 0);
+                    boolean supported = JeiOptMixinPlugin.hasRecipeBookmarkIconContract(element);
+                    check(supported, "released recipe bookmark icon contract " + argument);
+                    System.out.println("Recipe bookmark icon ABI: " + Path.of(argument).getFileName() + " supported=" + supported);
                 }
                 boolean verifiedFilterConstructor;
                 try (InputStream source = archive.getInputStream(archive.getEntry("mezz/jei/gui/ingredients/IngredientFilter.class"))) {
@@ -282,6 +294,28 @@ public final class TooltipAbiTest {
             }
         }
         System.out.println("TooltipAbiTest passed");
+    }
+
+    private static void verifyRecipeBookmarkIconContract() {
+        String owner = "mezz/jei/gui/overlay/elements/RecipeBookmarkElement";
+        check(!JeiOptMixinPlugin.hasRecipeBookmarkIconContract(null), "missing recipe bookmark element rejected");
+        ClassNode element = new ClassNode();
+        element.name = owner;
+        check(!JeiOptMixinPlugin.hasRecipeBookmarkIconContract(element), "missing icon factory rejected");
+        MethodNode factory = new MethodNode(Opcodes.ACC_PUBLIC, "createRenderOverlay",
+            "()Lmezz/jei/api/gui/drawable/IDrawable;", null, null);
+        element.methods.add(factory);
+        check(!JeiOptMixinPlugin.hasRecipeBookmarkIconContract(element), "factory without the runtime-reading icon rejected");
+        factory.instructions.add(new TypeInsnNode(Opcodes.NEW, owner + "$RecipeBookmarkIcon"));
+        check(JeiOptMixinPlugin.hasRecipeBookmarkIconContract(element), "runtime-reading recipe bookmark icon factory");
+        factory.access |= Opcodes.ACC_STATIC;
+        check(!JeiOptMixinPlugin.hasRecipeBookmarkIconContract(element), "static icon factory rejected");
+        factory.access &= ~Opcodes.ACC_STATIC;
+        factory.desc = "()Ljava/lang/Object;";
+        check(!JeiOptMixinPlugin.hasRecipeBookmarkIconContract(element), "changed icon factory descriptor rejected");
+        factory.desc = "()Lmezz/jei/api/gui/drawable/IDrawable;";
+        element.name = "mezz/jei/gui/overlay/elements/IngredientElement";
+        check(!JeiOptMixinPlugin.hasRecipeBookmarkIconContract(element), "other element classes rejected");
     }
 
     private static void verifyLegacyGridRefreshContract() {
@@ -488,6 +522,7 @@ public final class TooltipAbiTest {
             String prefix = switch (kind) {
                 case "minecolonies" -> "com/minecolonies/";
                 case "irons-supported", "irons-unsupported" -> "io/redspace/ironsspellbooks/";
+                case "mekanism121" -> "mekanism/";
                 default -> throw new IllegalArgumentException("Unknown compatibility fixture: " + kind);
             };
             var entries = archive.entries();
@@ -509,12 +544,45 @@ public final class TooltipAbiTest {
             assertMineColonies(targets, true, false, "released core without Tweaks: " + path.getFileName());
             check(JeiOptMixinPlugin.hasMineColoniesAttributeContract(targets.get("com.minecolonies.api.util.ItemStackUtils")),
                 "released MineColonies attribute repair: " + path.getFileName());
+        } else if (kind.equals("mekanism121")) {
+            check(targets.containsKey("mekanism.client.recipe_viewer.jei.MekanismJEI"), "Mekanism fixture contains JEI plugin");
+            check(JeiOptMixinPlugin.hasMekanismLiquificationContract(targets::get),
+                "NeoForge 1.21.1 liquification contract: " + path.getFileName());
+            check(!JeiOptMixinPlugin.hasMekanismNutritionalContract(targets::get),
+                "Forge 1.20.1 contract rejects NeoForge 1.21.1 release: " + path.getFileName());
         } else {
             check(targets.containsKey("io.redspace.ironsspellbooks.jei.ArcaneAnvilRecipeMaker"), "Iron's Spells fixture contains maker");
             assertIronsSpells(targets, kind.equals("irons-supported"), "released recipe contract: " + path.getFileName());
         }
         System.out.println("Compatibility ABI verified: " + kind + " " + path.getFileName());
         return true;
+    }
+
+    private static void verifyStorageInMotionSubtypeClassification() {
+        String descriptor = "(Lmezz/jei/api/registration/ISubtypeRegistration;)V";
+        String table = "/compat/recipeviewers/common/subtypes/SubtypeInterpreters";
+        check(JeiOptMixinPlugin.classifyStorageInMotionSubtypes(null) == JeiOptMixinPlugin.StorageInMotionSubtypes.NOT_INSTALLED,
+            "missing Storage in Motion plugin");
+        ClassNode shared = new ClassNode();
+        MethodNode sharedMethod = new MethodNode(Opcodes.ACC_PUBLIC, "registerItemSubtypes", descriptor, null, null);
+        sharedMethod.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "net/p3pp3rf1y/sophisticatedstorage" + table,
+            "getSubtypeInterpreters", "()Ljava/util/Map;", false));
+        shared.methods.add(sharedMethod);
+        check(JeiOptMixinPlugin.classifyStorageInMotionSubtypes(shared) == JeiOptMixinPlugin.StorageInMotionSubtypes.SHARED_TABLE,
+            "shared Sophisticated Storage subtype table keeps the guard");
+        ClassNode own = new ClassNode();
+        MethodNode ownMethod = new MethodNode(Opcodes.ACC_PUBLIC, "registerItemSubtypes", descriptor, null, null);
+        ownMethod.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "net/p3pp3rf1y/sophisticatedstorageinmotion" + table,
+            "getSubtypeInterpreters", "()Ljava/util/Map;", false));
+        own.methods.add(ownMethod);
+        check(JeiOptMixinPlugin.classifyStorageInMotionSubtypes(own) == JeiOptMixinPlugin.StorageInMotionSubtypes.OWN_TABLE,
+            "own subtype table needs no guard");
+        ownMethod.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "net/p3pp3rf1y/sophisticatedstorage" + table,
+            "getSubtypeInterpreters", "()Ljava/util/Map;", false));
+        check(JeiOptMixinPlugin.classifyStorageInMotionSubtypes(own) == JeiOptMixinPlugin.StorageInMotionSubtypes.SHARED_TABLE,
+            "reading both tables keeps the guard");
+        check(JeiOptMixinPlugin.classifyStorageInMotionSubtypes(new ClassNode()) == JeiOptMixinPlugin.StorageInMotionSubtypes.SHARED_TABLE,
+            "unknown plugin shape falls back to the ABI check");
     }
 
     private static void verifyMineColoniesAttributeContract() {
@@ -670,6 +738,35 @@ public final class TooltipAbiTest {
         MethodNode method = new MethodNode(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
         targets.computeIfAbsent(owner, ignored -> new ClassNode()).methods.add(method);
         return method;
+    }
+
+    private static void verifyRepresentativeRecipeContracts(ZipFile archive, String argument) throws IOException {
+        ClassNode anvil = readOptionalClass(archive, "mezz/jei/library/plugins/vanilla/anvil/AnvilRecipeMaker.class");
+        ClassNode enchantment = readOptionalClass(archive,
+            "mezz/jei/library/plugins/vanilla/anvil/AnvilRecipeMaker$EnchantmentData.class");
+        ClassNode grindstone = readOptionalClass(archive,
+            "mezz/jei/library/plugins/vanilla/grindstone/GrindstoneRecipeMaker.class");
+        boolean anvilSupported = JeiOptMixinPlugin.hasAnvilRepresentativeContract(anvil, enchantment);
+        boolean grindstoneSupported = JeiOptMixinPlugin.hasGrindstoneRepresentativeContract(grindstone);
+        System.out.println("Representative recipe ABI: " + Path.of(argument).getFileName() + " anvil=" + anvilSupported
+            + " grindstone=" + grindstoneSupported
+            + " variant=" + (grindstone == null ? "none" : JeiOptMixinPlugin.detectGrindstoneVariant(grindstone)));
+        if (argument.contains("-neoforge-19.")) {
+            check(anvilSupported, "NeoForge 1.21.1 anvil representative contract " + argument);
+            check(grindstoneSupported, "NeoForge 1.21.1 grindstone representative contract " + argument);
+        }
+    }
+
+    private static ClassNode readOptionalClass(ZipFile archive, String entryName) throws IOException {
+        var entry = archive.getEntry(entryName);
+        if (entry == null) {
+            return null;
+        }
+        try (InputStream source = archive.getInputStream(entry)) {
+            ClassNode node = new ClassNode();
+            new ClassReader(source).accept(node, 0);
+            return node;
+        }
     }
 
     private static ClassNode fixture(int prefix, String modeMethod) {

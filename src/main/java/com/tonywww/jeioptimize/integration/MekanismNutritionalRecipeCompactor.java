@@ -107,6 +107,122 @@ public final class MekanismNutritionalRecipeCompactor {
         }
     }
 
+    /**
+     * Compacts the per-food recipes that NeoForge 1.21.1 releases build as a map keyed by synthetic recipe
+     * IDs. Foods with the same fluid output and the same leftover container share one recipe listing every
+     * food as its input, keyed by the first food's ID.
+     */
+    public static Map<?, ?> compactLiquification(Map<?, ?> recipes, IIngredientManager ingredientManager) {
+        if (!JeiOptFeatureFlags.compactMekanismNutritionalLiquifier()
+            || recipes == null
+            || recipes.size() < 2) {
+            return recipes;
+        }
+
+        try {
+            Class<?> recipeClass = null;
+            Method inputMethod = null;
+            Method outputMethod = null;
+            IIngredientHelper<ItemStack> helper = ingredientManager.getIngredientHelper(VanillaTypes.ITEM_STACK);
+            Map<LiquificationKey, LiquificationGroup> groups = new LinkedHashMap<>();
+
+            for (Map.Entry<?, ?> entry : recipes.entrySet()) {
+                Object recipe = entry.getValue();
+                if (recipe == null || !RECIPE_CLASS.equals(recipe.getClass().getName())) {
+                    return recipes;
+                }
+                if (recipeClass == null) {
+                    recipeClass = recipe.getClass();
+                    inputMethod = recipeClass.getMethod("getInput");
+                    outputMethod = recipeClass.getMethod("getOutputRaw");
+                } else if (recipe.getClass() != recipeClass) {
+                    return recipes;
+                }
+                Object input = inputMethod.invoke(recipe);
+                Object output = outputMethod.invoke(recipe);
+                if (input == null || output == null) {
+                    return recipes;
+                }
+                Object fluid = output.getClass().getMethod("fluid").invoke(output);
+                Object containerValue = output.getClass().getMethod("optionalItem").invoke(output);
+                if (fluid == null || !(containerValue instanceof ItemStack container)) {
+                    return recipes;
+                }
+                LiquificationKey key = new LiquificationKey(
+                    outputKey(fluid),
+                    container.getItem(),
+                    itemMetadata(container),
+                    container.getCount()
+                );
+                LiquificationGroup group = groups.computeIfAbsent(
+                    key,
+                    ignored -> new LiquificationGroup(entry.getKey(), fluid, container)
+                );
+                Object representationsValue = input.getClass().getMethod("getRepresentations").invoke(input);
+                if (!(representationsValue instanceof List<?> representations)) {
+                    return recipes;
+                }
+                for (Object representation : representations) {
+                    if (!(representation instanceof ItemStack stack) || stack.isEmpty()) {
+                        return recipes;
+                    }
+                    group.inputs().putIfAbsent(JeiIngredientUid.recipe(helper, stack), stack);
+                }
+            }
+            if (groups.size() == recipes.size()) {
+                return recipes;
+            }
+
+            Object creator = Class.forName(CREATOR_ACCESS_CLASS, false, recipeClass.getClassLoader())
+                .getMethod("item")
+                .invoke(null);
+            Method fromIngredient = findFromIngredient(creator.getClass());
+            Constructor<?> constructor = findLiquificationConstructor(recipeClass);
+            Map<Object, Object> compacted = new LinkedHashMap<>();
+            for (LiquificationGroup group : groups.values()) {
+                if (group.inputs().isEmpty()) {
+                    return recipes;
+                }
+                Ingredient merged = RecipeIngredientAccess.ofStacks(group.inputs().values().stream());
+                Object mekanismIngredient = fromIngredient.getParameterCount() == 1
+                    ? fromIngredient.invoke(creator, merged)
+                    : fromIngredient.invoke(creator, merged, 1);
+                compacted.put(group.firstKey(), constructor.newInstance(mekanismIngredient, group.fluid(), group.container()));
+            }
+
+            JeiOptimize.LOGGER.debug(
+                "JEI Optimize compacted Mekanism Nutritional Liquifier recipes from {} to {} pages",
+                recipes.size(),
+                compacted.size()
+            );
+            return compacted;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            if (WARNING_LOGGED.compareAndSet(false, true)) {
+                JeiOptimize.LOGGER.warn(
+                    "Could not compact Mekanism Nutritional Liquifier recipes; keeping the original recipes",
+                    error
+                );
+            }
+            return recipes;
+        }
+    }
+
+    private static Object itemMetadata(ItemStack stack) throws ReflectiveOperationException {
+        Object metadata = invokeOptional(stack, "getComponentsPatch");
+        return metadata != null ? metadata : invokeOptional(stack, "getTag");
+    }
+
+    private static Constructor<?> findLiquificationConstructor(Class<?> recipeClass) throws NoSuchMethodException {
+        for (Constructor<?> constructor : recipeClass.getConstructors()) {
+            Class<?>[] parameters = constructor.getParameterTypes();
+            if (parameters.length == 3 && !Item.class.isAssignableFrom(parameters[0])
+                && ItemStack.class.equals(parameters[2])) {
+                return constructor;
+            }
+        }
+        throw new NoSuchMethodException(recipeClass.getName() + " (ingredient, fluid, container) constructor");
+    }
+
     private static OutputKey outputKey(Object output) throws ReflectiveOperationException {
         Object fluid = invokeOptional(output, "getFluid");
         Object amount = invokeOptional(output, "getAmount");
@@ -160,6 +276,15 @@ public final class MekanismNutritionalRecipeCompactor {
     private record OutputKey(Class<?> type, Object fluid, Object amount, Object metadata) {
         private OutputKey {
             Objects.requireNonNull(type);
+        }
+    }
+
+    private record LiquificationKey(OutputKey fluid, Item container, Object containerMetadata, int containerCount) {
+    }
+
+    private record LiquificationGroup(Object firstKey, Object fluid, ItemStack container, Map<Object, ItemStack> inputs) {
+        private LiquificationGroup(Object firstKey, Object fluid, ItemStack container) {
+            this(firstKey, fluid, container, new LinkedHashMap<>());
         }
     }
 
