@@ -33,6 +33,10 @@ public final class TooltipPluginThreadPolicyTest {
             "Stargate recipe registration removes runtime ingredients on the client thread");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("sgjourney:jei_plugin", "Registering categories", false),
             "Stargate routing is limited to recipe registration");
+        check(JeiMainThreadPluginPolicy.requiresMainThread("evolvedmekanism:jei_plugin", "Registering recipes", false),
+            "Evolved Mekanism removes runtime ingredients before adding machine recipes");
+        check(!JeiMainThreadPluginPolicy.requiresMainThread("evolvedmekanism:jei_plugin", "Registering recipe catalysts", false),
+            "Evolved Mekanism catalyst registration can still run in the background");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("enderio:machines", "Registering recipes", true),
             "only the callback that mutates runtime ingredients requires routing");
         check(!JeiMainThreadPluginPolicy.requiresMainThread("occultism:jei", "Registering ingredients", true),

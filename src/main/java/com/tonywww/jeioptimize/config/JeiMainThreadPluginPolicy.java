@@ -35,8 +35,8 @@ public final class JeiMainThreadPluginPolicy {
             return true;
         }
         // These plugins remove runtime ingredients while registering their recipes.
-        if (("enderio:base".equals(pluginUid) || "sgjourney:jei_plugin".equals(pluginUid))
-            && "Registering recipes".equals(phase)) {
+        if ("Registering recipes".equals(phase) && ("enderio:base".equals(pluginUid)
+            || "sgjourney:jei_plugin".equals(pluginUid) || "evolvedmekanism:jei_plugin".equals(pluginUid))) {
             return true;
         }
         // Categories measure text while building their UI, and Occultism lays out ritual text during recipe

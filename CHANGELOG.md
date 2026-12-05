@@ -4,6 +4,13 @@ All notable changes to Just Enough Threads are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.14.10
+
+### Fixed
+
+- Evolved Mekanism machine recipes now appear in JEI during asynchronous startup. Its recipe
+  registration runs on the client thread so it can remove hidden ingredients before adding recipes.
+
 ## 0.14.9
 
 ### Fixed
