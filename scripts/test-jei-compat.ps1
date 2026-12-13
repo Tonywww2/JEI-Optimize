@@ -20,6 +20,10 @@
 .PARAMETER MezzConfigVersion
     MezzConfig build to add for a NeoForge compatibility run when the selected JEI requires it.
 
+.PARAMETER JavaHome
+    Gradle JDK directory. Defaults to JAVA_HOME when it points to JDK 21 or newer, then
+    checks installed JDKs under Program Files\Java, preferring JDK 21.
+
 .PARAMETER KeepConfig
     Do not overwrite run/config/justenoughthreads-client.toml. Use this to test a hand-written config.
 
@@ -39,7 +43,11 @@
     Select a target explicitly. NeoForge defaults to 1.21.1; use 26.1.2 for the Java 25 target.
 
 .PARAMETER RequireSidebar
-    On 26.1.2, require the inventory sidebar to render and complete 120 search calls.
+    Require the inventory sidebar to render and complete 120 search calls.
+
+.PARAMETER ReloadDuringIndex
+    Reload resources during deferred indexing, verify search and cache membership and require
+    the sidebar benchmark. Use a small ingredientFilterBudgetMs for small test worlds.
 
 .PARAMETER Label
     Optional file-name suffix for keeping separate logs from different mod combinations.
@@ -62,6 +70,7 @@ param(
     [string] $MinecraftVersion = "",
     [string] $World = "",
     [switch] $RequireSidebar,
+    [switch] $ReloadDuringIndex,
     [switch] $KeepConfig,
     [string] $RunDirectory = "",
     [switch] $RequireTooltipShadow,
@@ -72,7 +81,7 @@ param(
     [string] $MezzConfigVersion = "",
     [int] $TimeoutSeconds = 300,
     [int] $PostJeiWaitSeconds = 12,
-    [string] $JavaHome = "C:\Program Files\Java\jdk-21"
+    [string] $JavaHome = ""
 )
 
 Set-StrictMode -Version Latest
@@ -80,6 +89,29 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
+
+function Resolve-CompatJavaHome([string] $Requested) {
+    if ($Requested) {
+        if (!(Test-Path -LiteralPath (Join-Path $Requested 'bin\java.exe') -PathType Leaf)) {
+            throw "Java executable not found under -JavaHome '$Requested'."
+        }
+        return (Resolve-Path -LiteralPath $Requested).Path
+    }
+
+    $candidates = @($env:JAVA_HOME)
+    $candidates += @(Get-ChildItem -LiteralPath (Join-Path $env:ProgramFiles 'Java') -Directory -ErrorAction SilentlyContinue |
+        Sort-Object @{Expression = { $_.Name -notmatch '^(open)?jdk-21(\D|$)' }}, Name |
+        Select-Object -ExpandProperty FullName)
+    foreach ($candidate in $candidates) {
+        if (!$candidate -or !(Test-Path -LiteralPath (Join-Path $candidate 'bin\javac.exe') -PathType Leaf) -or
+            !(Test-Path -LiteralPath (Join-Path $candidate 'bin\java.exe') -PathType Leaf)) { continue }
+        $release = Get-Content -LiteralPath (Join-Path $candidate 'release') -Raw -ErrorAction SilentlyContinue
+        if ($release -match '(?m)^JAVA_VERSION="(\d+)' -and [int] $Matches[1] -ge 21) {
+            return (Resolve-Path -LiteralPath $candidate).Path
+        }
+    }
+    throw "Could not locate JDK 21 or newer. Pass its installation directory with -JavaHome."
+}
 
 if ($MinecraftVersion -eq "26.1.2") {
     if ($Loader -ne "neoforge") { throw "Minecraft 26.1.2 requires -Loader neoforge" }
@@ -106,9 +138,7 @@ if ($MinecraftVersion -eq "26.1.2") {
 if ($MinecraftVersion -and $MinecraftVersion -ne $McVersion) {
     throw "Selected loader does not support Minecraft $MinecraftVersion"
 }
-if ($RequireSidebar -and $McVersion -ne "26.1.2") {
-    throw "-RequireSidebar currently requires Minecraft 26.1.2"
-}
+if ($ReloadDuringIndex) { $RequireSidebar = $true }
 if ($RunDirectory) {
     $RunDir = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $RunDirectory))
     if (!$RunDir.StartsWith($RepoRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -116,6 +146,8 @@ if ($RunDirectory) {
     }
 }
 
+# Check the launcher before touching the test config or previous logs.
+$JavaHome = Resolve-CompatJavaHome $JavaHome
 $ConfigPath = Join-Path $RunDir "config\justenoughthreads-client.toml"
 $RunLogPath = Join-Path $RunDir "logs\latest.log"
 $RunDebugLogPath = Join-Path $RunDir "logs\debug.log"
@@ -194,7 +226,9 @@ function Test-JeiSearchRuntime($Path) {
 if (-not $KeepConfig) {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ConfigPath) | Out-Null
-    [System.IO.File]::WriteAllText($ConfigPath, "[general]`r`nenabled = true`r`n", $utf8NoBom)
+    $configText = "[general]`r`nenabled = true`r`n"
+    if ($ReloadDuringIndex) { $configText += "[async]`r`ningredientFilterBudgetMs = 1`r`ningredientFilterChunkSize = 50`r`n" }
+    [System.IO.File]::WriteAllText($ConfigPath, $configText, $utf8NoBom)
 }
 
 for ($attempt = 0; $attempt -lt 60 -and (Test-Path $RunLogPath); $attempt++) {
@@ -207,6 +241,7 @@ $oldJavaHome = $env:JAVA_HOME
 $oldPath = $env:Path
 $process = $null
 $status = "timeout"
+$loaderFailurePattern = 'Missing or unsupported mandatory dependencies:|Failed to start FML:|ModLoadingException: Loading errors encountered'
 $runtimeFailurePattern = 'Caught an error from mod plugin:|JEI failed to start|Mixin apply failed|MixinApplyError|InvalidInjectionException|InjectionError|NoSuchMethodError|NoClassDefFoundError|ClassMetadataNotFoundException|IncompatibleClassChangeError|AbstractMethodError|IllegalAccessError|VerifyError|keeping the original recipe'
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
@@ -216,10 +251,11 @@ try {
 
     if ($McVersion -eq "26.1.2") {
         $gradleArgs = "--no-daemon $GradleProject`:runClient `"-PcompatTest.world=$World`""
-        if ($RequireSidebar) { $gradleArgs += ' "-PcompatTest.benchmark=true"' }
     } else {
         $gradleArgs = "--no-daemon $GradleProject`:runClient --args=`"--quickPlaySingleplayer $World`""
     }
+    if ($RequireSidebar) { $gradleArgs += ' "-PcompatTest.benchmark=true"' }
+    if ($ReloadDuringIndex) { $gradleArgs += ' "-PcompatTest.reloadDuringIndex=true"' }
     if ($RunDirectory) {
         $gradleArgs += " `"-PcompatTest.runDirectory.$McVersion=$RunDir`""
     }
@@ -256,6 +292,11 @@ try {
         }
 
         $text = Read-LogShared $RunLogPath
+        if ($text -match $loaderFailurePattern) {
+            # A loader error screen can stay open indefinitely without ever starting JEI.
+            $status = "loader-error"
+            break
+        }
         if ($text -match $runtimeFailurePattern) {
             $status = "runtime-error"
             break
@@ -317,13 +358,22 @@ try {
 
 $CapturedLogPath = Join-Path $OutDir "$Tag.latest.log"
 $CapturedDebugLogPath = Join-Path $OutDir "$Tag.debug.log"
-$capturedLog = Read-LogShared $CapturedLogPath
-$capturedDebugLog = Read-LogShared $CapturedDebugLogPath
+# A failed Gradle launch can leave only a previous run's archived logs under the same label.
+$capturedLog = if (Test-Path -LiteralPath $RunLogPath) { Read-LogShared $CapturedLogPath } else { "" }
+$capturedDebugLog = if (Test-Path -LiteralPath $RunDebugLogPath) { Read-LogShared $CapturedDebugLogPath } else { "" }
 $runtimeJarName = Get-JeiRuntimeJarName $capturedLog
 $runtimeJarPath = Get-JeiRuntimeJarPath $capturedDebugLog
 $runtimeValidationError = ""
 
-if ($status -eq "jei-started" -and $capturedLog -match $runtimeFailurePattern) {
+if ($capturedLog -match $loaderFailurePattern) {
+    $status = "loader-error"
+    $dependency = [regex]::Match($capturedLog, '(?im)^[ \t]*(Mod ID:[^\r\n]*Requested by:[^\r\n]*Expected range:[^\r\n]*)')
+    $reason = if ($dependency.Success) { $dependency.Groups[1].Value } else { "See the loader errors" }
+    $runtimeValidationError = "Mod loading failed before JEI could start. $reason ($CapturedLogPath)"
+} elseif ($status -eq "jei-started" -and $ReloadDuringIndex -and $capturedLog -notmatch 'JET benchmark index verified:') {
+    $status = "index-unverified"
+    $runtimeValidationError = "The resource reload did not verify the published index in $CapturedLogPath"
+} elseif ($status -eq "jei-started" -and $capturedLog -match $runtimeFailurePattern) {
     $status = "runtime-error"
     $runtimeValidationError = "JEI reported completion after a plugin, Mixin, or linkage failure; inspect $CapturedLogPath"
 } elseif ($runtimeJarName -match '-unshaded\.jar$') {
@@ -333,6 +383,9 @@ if ($status -eq "jei-started" -and $capturedLog -match $runtimeFailurePattern) {
     if (!$runtimeJarName) {
         $status = "invalid-jei-runtime"
         $runtimeValidationError = "JEI runtime artifact could not be identified in $CapturedLogPath"
+    } elseif ($JeiVersion -match '^\d+(\.\d+)+$' -and !$runtimeJarName.EndsWith("-$JeiVersion.jar")) {
+        $status = "invalid-jei-runtime"
+        $runtimeValidationError = "Expected JEI $JeiVersion, but loaded $runtimeJarName"
     } elseif (!$runtimeJarPath -or !(Test-Path $runtimeJarPath)) {
         $status = "invalid-jei-runtime"
         $runtimeValidationError = "JEI runtime artifact path could not be verified from $CapturedDebugLogPath"

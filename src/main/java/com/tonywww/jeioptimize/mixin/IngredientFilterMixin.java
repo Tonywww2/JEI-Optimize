@@ -4,6 +4,7 @@ import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.index.TooltipSearchShadow;
+import com.tonywww.jeioptimize.instrumentation.JeiOptBenchmark;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
@@ -75,7 +76,7 @@ public abstract class IngredientFilterMixin {
     )
     private void jeiopt$skipIndividualAddDuringConstruction(IngredientFilter instance, IListElementInfo<?> ingredientInfo) {
         boolean deferToStartupThread = JeiOptFilterBootstrap.canDeferFilter() || JeiOptExecutors.isJeiStartThread()
-            && (JeiOptFeatureFlags.deferredIngredientFilter() || JeiOptFeatureFlags.asyncIngredientFilter());
+            && JeiOptFeatureFlags.budgetedIngredientFilter();
         if (this.clientConfig.isLowMemorySlowSearchEnabled()
             || (!JeiOptFeatureFlags.batchIngredientFilterInit() && !deferToStartupThread)) {
             addIngredient(ingredientInfo);
@@ -99,6 +100,7 @@ public abstract class IngredientFilterMixin {
         if (this.clientConfig.isLowMemorySlowSearchEnabled()) {
             JeiOptimize.LOGGER.info("JEI Optimize retained JEI's low-memory ingredient search");
         } else if (JeiOptFilterBootstrap.canDeferTooltip()) {
+            JeiOptBenchmark.watchFilter(this, ingredients);
             JeiOptFilterBootstrap.scheduleTooltip(ingredients, ingredientManager, ingredientVisibility,
                 this.elementPrefixParser, this.elementSearch,
                 () -> new mezz.jei.gui.search.ElementSearch(this.elementPrefixParser),
@@ -113,11 +115,17 @@ public abstract class IngredientFilterMixin {
                 this::rebuildItemFilter,
                 () -> { invalidateCache(); jeiopt$notifyTooltipReady(); });
         } else if (JeiOptFilterBootstrap.canDeferFilter()) {
-            JeiOptFilterBootstrap.scheduleNative(ingredients, ingredientManager, ingredientVisibility,
-                this.elementPrefixParser, this.elementSearch, search -> this.elementSearch = search,
-                this::rebuildItemFilter, () -> { invalidateCache(); jeiopt$notifyTooltipReady(); });
+            JeiOptBenchmark.watchFilter(this, ingredients);
+            var pending = new JeiOptFilterBootstrap.Pending(ingredients, ingredientManager, elementSearch, List.of());
+            JeiOptFilterBootstrap.scheduleNative(pending, AsyncIngredientFilterBuilder.visibilityRule(ingredientVisibility),
+                elementPrefixParser, () -> {
+                    IElementSearch fresh = new mezz.jei.gui.search.ElementSearch(elementPrefixParser);
+                    fresh.addAll(ingredients, ingredientManager);
+                    return fresh;
+                }, search -> elementSearch = search, this::rebuildItemFilter,
+                () -> { invalidateCache(); jeiopt$notifyTooltipReady(); });
         } else if (JeiOptExecutors.isJeiStartThread()
-            && (JeiOptFeatureFlags.asyncIngredientFilter() || JeiOptFeatureFlags.deferredIngredientFilter())) {
+            && JeiOptFeatureFlags.budgetedIngredientFilter()) {
             jeiopt$scheduleAsyncBuild(ingredients, ingredientVisibility);
         } else if (JeiOptFeatureFlags.batchIngredientFilterInit()) {
             for (IListElementInfo<?> ingredient : ingredients) {

@@ -20,6 +20,14 @@ ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.${id}]]
+modId = "jei"
+mandatory = true
+# Keep older Forge builds eligible for the per-hook compatibility checks.
+versionRange = "[0,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.${id}]]
 modId = "minecraft"
 mandatory = true
 versionRange = "[${minecraftVersion},1.20.2)"

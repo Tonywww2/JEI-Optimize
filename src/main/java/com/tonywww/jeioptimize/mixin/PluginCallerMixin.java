@@ -1,22 +1,26 @@
 package com.tonywww.jeioptimize.mixin;
 
 import com.tonywww.jeioptimize.JeiOptimize;
-import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.config.JeiMainThreadPluginPolicy;
+import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.instrumentation.JeiOptDiagnostics;
 import com.tonywww.jeioptimize.instrumentation.JeiPluginCallContext;
 import com.tonywww.jeioptimize.integration.SfmFallingAnvilCache;
 import com.tonywww.jeioptimize.integration.SfmFallingAnvilRepresentativeLimiter;
 import com.tonywww.jeioptimize.recipe.JeiRecipeGenerationLimiter;
 import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
+import com.tonywww.jeioptimize.runtime.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptTextMeasurement;
 import mezz.jei.api.IModPlugin;
+import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.Consumer;
 
@@ -44,21 +48,36 @@ public abstract class PluginCallerMixin {
         return plugin -> jeiOptimize$timePluginCall(callback, plugin, title);
     }
 
+    // Keep the index ready before the next plugin, but don't charge client-tick work to the GUI plugin.
+    @Inject(
+        method = "callOnPlugins(Ljava/lang/String;Ljava/util/List;Ljava/util/function/Consumer;)V",
+        at = @At(value = "INVOKE", target = "Lmezz/jei/library/load/PluginCallerTimer;end()V", shift = At.Shift.AFTER),
+        require = 0
+    )
+    private static void jeiOptimize$awaitFilterAfterTimer(CallbackInfo ci) {
+        if (JeiOptCompatibilityState.isPluginTimerEndSupported()) {
+            JeiOptFilterBootstrap.awaitNewBuilds();
+        }
+    }
+
     private static void jeiOptimize$timePluginCall(
         Consumer<IModPlugin> consumer,
         IModPlugin modPlugin,
         String title
     ) {
         JeiOptExecutors.checkJeiStartActive();
-        boolean isAliPlugin = ALI_PLUGIN_CLASS.equals(modPlugin.getClass().getName());
-        String pluginUid = jeiOptimize$safePluginUid(modPlugin);
+        String pluginClass = modPlugin.getClass().getName();
+        boolean isAliPlugin = ALI_PLUGIN_CLASS.equals(pluginClass);
+        ResourceLocation id = jeiOptimize$safePluginUid(modPlugin);
+        String pluginUid = id == null ? null : id.toString();
+        var context = new JeiPluginCallContext.ActivePluginCall(title, id, pluginClass);
         boolean requiresMainThread = isAliPlugin
-            || JeiMainThreadPluginPolicy.requiresMainThread(pluginUid, title, JeiOptTextMeasurement.requiresClientThread())
+            || JeiMainThreadPluginPolicy.requiresMainThread(pluginUid, title, JeiOptTextMeasurement::requiresClientThread)
             || JeiOptFeatureFlags.pluginRequiresMainThread(pluginUid);
         Runnable pluginCall = () -> {
             try {
-                JeiOptDiagnostics.callPluginWithTiming(title, modPlugin, () ->
-                    JeiPluginCallContext.runWithPlugin(title, modPlugin, () -> consumer.accept(modPlugin)));
+                JeiOptDiagnostics.callPluginWithTiming(title, context.pluginUid(), () ->
+                    JeiPluginCallContext.runWithPlugin(context, () -> consumer.accept(modPlugin)));
             } finally {
                 JeiRecipeGenerationLimiter.clearAll();
                 SfmFallingAnvilCache.abortCapture();
@@ -76,7 +95,7 @@ public abstract class PluginCallerMixin {
                     JeiOptExecutors.runOnMainThreadAndWait(() -> {
                         JeiOptimize.LOGGER.debug(
                             "JEI Optimize running plugin {} phase '{}' on the client thread",
-                            pluginUid != null ? pluginUid : modPlugin.getClass().getName(),
+                            pluginUid != null ? pluginUid : pluginClass,
                             title
                         );
                         if ((JEI_FORGE_GUI_PLUGIN.equals(pluginUid) || JEI_NEOFORGE_GUI_PLUGIN.equals(pluginUid))
@@ -86,7 +105,10 @@ public abstract class PluginCallerMixin {
                             pluginCall.run();
                         }
                     });
-                    JeiOptFilterBootstrap.awaitBuilds();
+                    // Unknown timer layout: preserve the original barrier inside the callback.
+                    if (!JeiOptCompatibilityState.isPluginTimerEndSupported()) {
+                        JeiOptFilterBootstrap.awaitNewBuilds();
+                    }
                 } else {
                     pluginCall.run();
                 }
@@ -98,9 +120,9 @@ public abstract class PluginCallerMixin {
         }
     }
 
-    private static String jeiOptimize$safePluginUid(IModPlugin plugin) {
+    private static ResourceLocation jeiOptimize$safePluginUid(IModPlugin plugin) {
         try {
-            return plugin.getPluginUid().toString();
+            return plugin.getPluginUid();
         } catch (RuntimeException | LinkageError e) {
             return null;
         }

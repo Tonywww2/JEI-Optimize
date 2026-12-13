@@ -38,6 +38,9 @@ neoForge {
             if (project.findProperty("compatTest.benchmark") == "true") {
                 systemProperty("jet.benchmark", "true")
                 systemProperty("jet.benchmark.autoExit", "true")
+                if (project.findProperty("compatTest.reloadDuringIndex") == "true") {
+                    systemProperty("jet.benchmark.reloadDuringIndex", "true")
+                }
             }
         }
     }
@@ -127,6 +130,7 @@ val compileTooltipTests = tasks.register<JavaCompile>("compileTooltipTests") {
 val tooltipTests = listOf(
     "instrumentation.TooltipMemoryDiagnosticsTest",
     "config.TooltipPluginThreadPolicyTest",
+    "content.TooltipContentFilterTest",
     "integration.TooltipMineColoniesAttributesTest",
     "index.TooltipDeferredStorageTest",
     "index.TooltipDirectSearchStorageTest",
@@ -134,6 +138,7 @@ val tooltipTests = listOf(
     "index.TooltipPipelineTest",
     "runtime.TooltipBuildGateTest",
     "runtime.TooltipStartupThreadGuardTest",
+    "recipe.TooltipRecipeLifecycleTest",
     "index.TooltipBackendTest",
     "index.TooltipUidCompatibilityTest",
     "runtime.TooltipCaptureContextTest",
@@ -166,6 +171,7 @@ tasks.register("tooltipTest") {
 tasks.named("check") { dependsOn("tooltipTest") }
 
 // Minecraft 26.1+ is unobfuscated. The ordinary jar is the production artifact.
+val releaseChangelog: Provider<String> by rootProject.extra
 publishMods {
     file = tasks.jar.flatMap { it.archiveFile }
     version = project.version.toString()
@@ -173,8 +179,8 @@ publishMods {
     modLoaders.add("neoforge")
     type = STABLE
     dryRun = providers.gradleProperty("publish.dryRun").map { it.toBoolean() }.orElse(false)
-    changelog = providers.environmentVariable("CHANGELOG")
-        .orElse(providers.provider { rootProject.file("CHANGELOG.md").readText() })
+    changelog = releaseChangelog
+
     curseforge {
         projectId = providers.gradleProperty("curseforge.projectId")
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")

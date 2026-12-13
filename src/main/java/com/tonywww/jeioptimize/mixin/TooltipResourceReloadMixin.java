@@ -1,7 +1,6 @@
 package com.tonywww.jeioptimize.mixin;
 
-import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
-import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
+import com.tonywww.jeioptimize.integration.JeiOptStartupDriver;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,9 +14,8 @@ public abstract class TooltipResourceReloadMixin {
         "onResourceManagerReload(Lnet/minecraft/server/packs/resources/ResourceManager;)V",
         "m_6213_(Lnet/minecraft/server/packs/resources/ResourceManager;)V"
     }, at = @At("HEAD"))
-    private void jeiopt$invalidateTooltipBuild(CallbackInfo callback) {
-        if (JeiOptFeatureFlags.tooltipSearchIndex()) {
-            JeiOptFilterBootstrap.resourcesChanged();
-        }
+    private void jeiopt$recordResourceReload(CallbackInfo callback) {
+        // JEI can rebuild its info cache from a partially filled search in any deferred mode.
+        JeiOptStartupDriver.onResourceReload();
     }
 }

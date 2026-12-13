@@ -42,10 +42,12 @@ public final class TooltipSnapshotProducer {
                 throw new IllegalStateException("Tooltip ordinal changed during extraction");
             }
             chunk.add(snapshot);
-            chunkBytes += TooltipIndexPipeline.estimatedBytes(snapshot);
+            long characters = 0;
             for (String text : snapshot.tooltipStrings()) {
-                chunkCharacters += text.length();
+                characters += text.length();
             }
+            chunkCharacters += characters;
+            chunkBytes += TooltipIndexPipeline.estimatedBytes(snapshot.tooltipStrings().size(), characters);
             TooltipIndexPipeline.Metrics metrics = pipeline.metrics();
             peakBytes = Math.max(peakBytes, metrics.bytes() + chunkBytes + 64);
             peakCharacters = Math.max(peakCharacters, metrics.characters() + chunkCharacters);
@@ -69,7 +71,7 @@ public final class TooltipSnapshotProducer {
 
     private boolean flush() {
         if (!chunk.isEmpty()) {
-            pending = new TooltipIndexPipeline.Batch(chunk);
+            pending = new TooltipIndexPipeline.Batch(chunk, chunkBytes + 64, chunkCharacters);
             chunk.clear();
             chunkBytes = 0;
             chunkCharacters = 0;

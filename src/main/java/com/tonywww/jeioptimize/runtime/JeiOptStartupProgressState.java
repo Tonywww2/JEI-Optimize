@@ -9,6 +9,7 @@ public final class JeiOptStartupProgressState {
 
     private static long generation = Long.MIN_VALUE;
     private static Stage stage = Stage.HIDDEN;
+    private static volatile Snapshot inactive = new Snapshot(Stage.HIDDEN, 0, 0, 0);
     private static int completedChunks;
     private static int totalChunks;
     private static int totalIngredients;
@@ -24,6 +25,7 @@ public final class JeiOptStartupProgressState {
         synchronized (LOCK) {
             previous = publication;
             generation = newGeneration;
+            inactive = null;
             stage = Stage.PREPARING;
             completedChunks = 0;
             totalChunks = 0;
@@ -103,7 +105,11 @@ public final class JeiOptStartupProgressState {
                 return;
             }
             completedChunks = totalChunks;
-            stage = runtimeComplete ? Stage.HIDDEN : Stage.PUBLISHED;
+            if (runtimeComplete) {
+                hide();
+            } else {
+                stage = Stage.PUBLISHED;
+            }
             toComplete = publication;
         }
         toComplete.complete(null);
@@ -117,10 +123,10 @@ public final class JeiOptStartupProgressState {
             }
             runtimeComplete = true;
             if (!buildRegistered) {
-                stage = Stage.HIDDEN;
+                hide();
                 toComplete = publication;
             } else if (stage == Stage.PUBLISHED) {
-                stage = Stage.HIDDEN;
+                hide();
             }
         }
         if (toComplete != null) {
@@ -134,7 +140,7 @@ public final class JeiOptStartupProgressState {
             if (generation != expectedGeneration || stage == Stage.CANCELLED || stage == Stage.HIDDEN) {
                 return;
             }
-            stage = Stage.HIDDEN;
+            hide();
             toFail = publication;
         }
         toFail.completeExceptionally(error);
@@ -152,6 +158,7 @@ public final class JeiOptStartupProgressState {
             totalIngredients = 0;
             buildRegistered = false;
             runtimeComplete = false;
+            inactive = new Snapshot(stage, 0, 0, 0);
             toCancel = publication;
         }
         if (!toCancel.isDone()) {
@@ -159,19 +166,23 @@ public final class JeiOptStartupProgressState {
         }
     }
 
+    private static void hide() {
+        stage = Stage.HIDDEN;
+        inactive = new Snapshot(stage, completedChunks, totalChunks, totalIngredients);
+    }
+
     public static Snapshot snapshot() {
+        Snapshot cached = inactive;
+        if (cached != null) {
+            return cached;
+        }
         synchronized (LOCK) {
             return new Snapshot(stage, completedChunks, totalChunks, totalIngredients);
         }
     }
 
     public static boolean blocksJeiInput() {
-        synchronized (LOCK) {
-            return stage == Stage.PREPARING
-                || stage == Stage.INDEXING
-                || stage == Stage.READY
-                || stage == Stage.PUBLISHED;
-        }
+        return inactive == null;
     }
 
     public static boolean blocksJeiRendering(boolean runtimeAvailable) {

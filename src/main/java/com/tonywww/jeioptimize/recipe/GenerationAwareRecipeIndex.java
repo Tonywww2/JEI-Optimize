@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 final class GenerationAwareRecipeIndex<T> {
-    private final Map<T, T> recipesByIdentity = new HashMap<>();
+    private Map<T, T> recipesByIdentity = new HashMap<>();
 
     private long generation = Long.MIN_VALUE;
     private Collection<?> trackedRecipes;
@@ -13,7 +13,12 @@ final class GenerationAwareRecipeIndex<T> {
     private boolean broken;
 
     synchronized boolean prepare(Collection<T> recipes, long expectedGeneration, boolean enabled) {
-        switchGeneration(expectedGeneration);
+        if (expectedGeneration < generation) {
+            return false;
+        }
+        if (expectedGeneration != generation) {
+            clear(expectedGeneration);
+        }
         if (!enabled || broken) {
             return false;
         }
@@ -33,9 +38,8 @@ final class GenerationAwareRecipeIndex<T> {
             return false;
         }
         if (recipesByIdentity.size() != recipes.size()) {
+            clear(expectedGeneration);
             broken = true;
-            active = false;
-            recipesByIdentity.clear();
             return false;
         }
         return true;
@@ -61,13 +65,10 @@ final class GenerationAwareRecipeIndex<T> {
         return broken;
     }
 
-    private void switchGeneration(long expectedGeneration) {
-        if (generation == expectedGeneration) {
-            return;
-        }
-        generation = expectedGeneration;
+    synchronized void clear(long currentGeneration) {
+        generation = currentGeneration;
         trackedRecipes = null;
-        recipesByIdentity.clear();
+        recipesByIdentity = new HashMap<>();
         active = false;
         broken = false;
     }

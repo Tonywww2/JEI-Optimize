@@ -2,6 +2,7 @@ package com.tonywww.jeioptimize.mixin;
 
 import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.index.TooltipSearchAdapter;
+import com.tonywww.jeioptimize.instrumentation.JeiOptBenchmark;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.config.IClientConfig;
@@ -90,6 +91,7 @@ public abstract class IngredientFilterIncrementalMixin {
         List<IListElementInfo<?>> infos = jeiopt$deferredInfos;
         jeiopt$deferredInfos = null;
         if (infos == null) { return; }
+        JeiOptBenchmark.watchFilter(this, infos);
         IElementSearch empty = elementSearch;
         IIngredientManager manager = ingredientManager;
         AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState = this::jeiopt$updateHiddenState;
@@ -106,8 +108,14 @@ public abstract class IngredientFilterIncrementalMixin {
                 },
                 search -> elementSearch = search, this::rebuildItemFilter, refresh);
         } else {
-            JeiOptFilterBootstrap.scheduleNative(infos, manager, hiddenState, elementPrefixParser, empty,
-                search -> elementSearch = search, this::rebuildItemFilter, refresh, List.of());
+            var pending = new JeiOptFilterBootstrap.Pending(infos, manager, empty, List.of());
+            JeiOptFilterBootstrap.scheduleNative(pending, hiddenState, elementPrefixParser, () -> {
+                IElementSearch fresh = jeiopt$createSearch(clientConfig, elementPrefixParser);
+                for (IListElementInfo<?> info : infos) {
+                    fresh.add(info, manager);
+                }
+                return fresh;
+            }, search -> elementSearch = search, this::rebuildItemFilter, refresh);
         }
     }
 }

@@ -4,6 +4,7 @@ import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
+import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
 import com.tonywww.jeioptimize.runtime.JeiOptTooltipCache;
@@ -42,7 +43,7 @@ public final class TooltipFilterBuild {
     private Object level = Minecraft.getInstance().level;
     private Object player = Minecraft.getInstance().player;
     private String language = Minecraft.getInstance().getLanguageManager().getSelected();
-    private long resourceRevision = com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap.resourceRevision();
+    private long resourceRevision = JeiOptFilterBootstrap.resourceRevision();
     private final JeiOptTooltipCache cache;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final CompletableFuture<IElementSearch> completion = new CompletableFuture<>();
@@ -68,7 +69,7 @@ public final class TooltipFilterBuild {
     private int backpressureYields;
     private int waitingTicks;
     private int maxElementsPerTick;
-    private int fallbackAttempts;
+    private boolean rebuildBeforePublication;
     private boolean referenceStarted;
     private boolean fallback;
     private boolean validating;
@@ -115,7 +116,7 @@ public final class TooltipFilterBuild {
                 Minecraft.getInstance().execute(this::release);
             }
         });
-        JeiOptRuntimeState.track(completion);
+        JeiOptRuntimeState.track(generation, completion);
         JeiOptStartupProgressState.registerBuild(generation, infos.size(), infos.size());
         JeiOptClientTickQueue.enqueue(this::step);
         return completion;
@@ -130,38 +131,28 @@ public final class TooltipFilterBuild {
         stepStarted = tickStart;
         ticks++;
         try {
-            if (!Minecraft.getInstance().isSameThread()) {
+            Minecraft minecraft = Minecraft.getInstance();
+            if (!minecraft.isSameThread()) {
                 throw new IllegalStateException("Tooltip extraction requires client thread");
             }
-            if (Minecraft.getInstance().getConnection() != connection) {
+            if (minecraft.getConnection() != connection) {
                 cancel();
                 return true;
             }
             if (!fallback && pipeline.failure() != null) {
                 beginFallback(pipeline.failure());
             }
-            if (!Minecraft.getInstance().getLanguageManager().getSelected().equals(language)
-                || resourceRevision != com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap.resourceRevision()) {
-                language = Minecraft.getInstance().getLanguageManager().getSelected();
-                resourceRevision = com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap.resourceRevision();
+            if (updateContext(minecraft)) {
                 cache.clear();
-                beginFallback(new IllegalStateException("Tooltip resources changed during build"));
-            }
-            if (Minecraft.getInstance().level != level || Minecraft.getInstance().player != player) {
-                level = Minecraft.getInstance().level;
-                player = Minecraft.getInstance().player;
-                cache.clear();
-                beginFallback(new IllegalStateException("Tooltip world or player context changed during build"));
-            }
-            if (!mode.equals(adapter.mode())) {
-                mode = adapter.mode();
-                cache.clear();
-                beginFallback(new IllegalStateException("Tooltip mode changed during build"));
-            }
-            if (advancedSetting != null && (advancedSetting.getAsBoolean() ? 1 : 0) != tooltipSettings) {
-                cache.clear();
-                tooltipSettings = advancedSetting.getAsBoolean() ? 1 : 0;
-                beginFallback(new IllegalStateException("Advanced tooltip settings changed during build"));
+                if (!fallback) {
+                    JeiOptimize.LOGGER.info("JEI tooltip indexing fell back to native search for generation {} "
+                        + "after resources or tooltip context changed", generation);
+                    switchToNative();
+                } else if (referenceStarted) {
+                    // Finish collecting every element. JEI will rebuild once with the final
+                    // settings before the sidebar is published, even after repeated reloads.
+                    rebuildBeforePublication = true;
+                }
             }
             if (fallback) {
                 if (!pipeline.completion().isDone()) {
@@ -337,11 +328,34 @@ public final class TooltipFilterBuild {
         }
     }
 
-    private void beginFallback(Throwable failure) {
-        if (++fallbackAttempts > 3) {
-            throw new IllegalStateException("Tooltip context changed repeatedly during fallback", failure);
+    private boolean updateContext(Minecraft minecraft) {
+        String selected = minecraft.getLanguageManager().getSelected();
+        long revision = JeiOptFilterBootstrap.resourceRevision();
+        String currentMode = adapter.mode();
+        int settings = advancedSetting == null ? tooltipSettings : (advancedSetting.getAsBoolean() ? 1 : 0);
+        if (revision == resourceRevision && language.equals(selected) && minecraft.level == level
+            && minecraft.player == player && mode.equals(currentMode) && settings == tooltipSettings) {
+            return false;
         }
+        resourceRevision = revision;
+        language = selected;
+        level = minecraft.level;
+        player = minecraft.player;
+        mode = currentMode;
+        tooltipSettings = settings;
+        return true;
+    }
+
+    public boolean needsRebuildBeforePublication() {
+        return rebuildBeforePublication;
+    }
+
+    private void beginFallback(Throwable failure) {
         JeiOptimize.LOGGER.warn("JEI tooltip indexing fell back to native search for generation {}", generation, failure);
+        switchToNative();
+    }
+
+    private void switchToNative() {
         fallback = true;
         validating = false;
         pipeline.cancel();

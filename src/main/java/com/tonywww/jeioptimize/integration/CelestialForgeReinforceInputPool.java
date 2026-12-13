@@ -5,6 +5,7 @@ import com.tonywww.jeioptimize.recipe.RecipeIngredientAccess;
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.recipe.ItemStackRepresentativeSelector;
 import com.tonywww.jeioptimize.recipe.RepresentativeItemLimiter;
+import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -26,6 +27,7 @@ public final class CelestialForgeReinforceInputPool {
     private static final Object LOCK = new Object();
     private static final Map<PoolKey, Ingredient> INPUTS = new HashMap<>();
     private static long generation = Long.MIN_VALUE;
+    private static long resourceRevision = Long.MIN_VALUE;
     private static Object sourceMap;
     private static int sourceSize = -1;
     private static boolean failureLogged;
@@ -142,11 +144,14 @@ public final class CelestialForgeReinforceInputPool {
 
     private static void resetIfStale(Map<?, ?> candidates) {
         long currentGeneration = JeiOptRuntimeState.currentGeneration();
-        if (generation == currentGeneration && sourceMap == candidates && sourceSize == candidates.size()) {
+        long currentRevision = JeiOptFilterBootstrap.resourceRevision();
+        if (generation == currentGeneration && resourceRevision == currentRevision
+            && sourceMap == candidates && sourceSize == candidates.size()) {
             return;
         }
         INPUTS.clear();
         generation = currentGeneration;
+        resourceRevision = currentRevision;
         sourceMap = candidates;
         sourceSize = candidates.size();
         failureLogged = false;

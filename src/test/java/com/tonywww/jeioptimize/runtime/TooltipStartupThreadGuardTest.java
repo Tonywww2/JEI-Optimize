@@ -22,6 +22,8 @@ public final class TooltipStartupThreadGuardTest {
             verifySuccessAndFailure(generation);
             verifyCancellationAndReplacement(generation);
             verifyQueuedCancellation(generation);
+            verifyWorkerShutdown(generation, false);
+            verifyWorkerShutdown(generation, true);
             verifySuccessAndFailure(generation);
         } finally {
             JeiOptExecutors.cancelJeiStart();
@@ -107,6 +109,56 @@ public final class TooltipStartupThreadGuardTest {
         }
     }
 
+    private static void verifyWorkerShutdown(long generation, boolean resize) throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch waiting = new CountDownLatch(1);
+        JeiOptExecutors.configureWorkerThreads(1);
+        try {
+            CompletableFuture<Void> running = JeiOptExecutors.runAsync(() -> {
+                entered.countDown();
+                awaitIgnoringInterrupts(release);
+            });
+            await(entered);
+            CompletableFuture<Integer> queued = JeiOptExecutors.supplyAsync(() -> 42);
+            Future<?> submitted = JeiOptExecutors.workerExecutor().submit(() -> {});
+            CompletableFuture<Void> all = CompletableFuture.allOf(running, queued);
+            Future<?> starter = JeiOptExecutors.runJeiStartAsync(generation, () -> {
+                waiting.countDown();
+                JeiOptExecutors.awaitJeiStartTask(all);
+            });
+            await(waiting);
+            if (resize) {
+                JeiOptExecutors.configureWorkerThreads(2);
+            } else {
+                JeiOptExecutors.cancelJeiStart();
+                JeiOptExecutors.shutdownWorkerExecutor();
+            }
+            check(queued.isCancelled() && submitted.isCancelled(), "drained worker futures must terminate");
+            release.countDown();
+            running.get(10, TimeUnit.SECONDS);
+            try {
+                all.get(10, TimeUnit.SECONDS);
+                throw new AssertionError("lost cancellation of queued work");
+            } catch (ExecutionException expected) {
+                check(expected.getCause() instanceof CancellationException, "queue cancellation reaches the barrier");
+            }
+            try {
+                starter.get(10, TimeUnit.SECONDS);
+                throw new AssertionError("cancelled warmup completed normally");
+            } catch (CancellationException | ExecutionException expected) {
+                check(starter.isDone(), "startup waiter retired");
+            }
+            JeiOptExecutors.runJeiStartAsync(generation, () -> {}).get(10, TimeUnit.SECONDS);
+            check(JeiOptExecutors.supplyAsync(() -> 42).get(10, TimeUnit.SECONDS) == 42,
+                "replacement worker pool accepts new work");
+        } finally {
+            release.countDown();
+            JeiOptExecutors.shutdownWorkerExecutor();
+            JeiOptExecutors.configureWorkerThreads(2);
+        }
+    }
+
     private static void verifyQueuedCancellation(long generation) throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -116,6 +168,14 @@ public final class TooltipStartupThreadGuardTest {
                 entered.countDown();
                 awaitIgnoringInterrupts(release);
                 check(JeiOptExecutors.isJeiStartThread(), "queue cancellation preserves the active guard");
+                try {
+                    JeiOptExecutors.runAsync(() -> {});
+                    throw new AssertionError("cancelled startup submitted work after worker shutdown");
+                } catch (Error cancelled) {
+                    if (!JeiOptExecutors.isJeiStartCancellation(cancelled)) {
+                        throw cancelled;
+                    }
+                }
                 exited.complete(null);
             } catch (Throwable failure) {
                 exited.completeExceptionally(failure);
@@ -128,6 +188,7 @@ public final class TooltipStartupThreadGuardTest {
                 throw new AssertionError("cancelled queued startup ran");
             });
             check(JeiOptExecutors.cancelJeiStart(), "queued startup is cancelled");
+            JeiOptExecutors.shutdownWorkerExecutor();
             release.countDown();
             exited.get(10, TimeUnit.SECONDS);
             try {

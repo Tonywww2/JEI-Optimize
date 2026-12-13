@@ -4,8 +4,9 @@ import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.index.DeferredNativeSearchStorage;
-import com.tonywww.jeioptimize.index.TooltipSearchShadow;
 import com.tonywww.jeioptimize.index.TooltipSearchAdapter;
+import com.tonywww.jeioptimize.index.TooltipSearchShadow;
+import com.tonywww.jeioptimize.instrumentation.JeiOptBenchmark;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
@@ -20,6 +21,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,13 +36,15 @@ import java.util.concurrent.CompletableFuture;
  * {@code createElementSearch}. The redirect creates one empty search, then client ticks populate
  * that isolated instance before the filter can be published.
  *
- * <p>{@link IngredientFilterMixin} handles the older shape; {@code JeiOptMixinPlugin} applies
- * exactly one of the two based on what the installed JEI actually declares. Nothing here captures
- * constructor arguments. The mixin plugin verifies the exact constructor before applying it.
+ * <p>The mixin plugin selects a single filter variant from the installed JEI bytecode.
+ * It verifies the exact constructor and search writer before applying this variant.
  */
 @Pseudo
 @Mixin(targets = "mezz.jei.gui.ingredients.IngredientFilter", remap = false)
 public abstract class IngredientFilterModernMixin {
+    @Unique
+    private JeiOptFilterBootstrap.Pending jeiopt$pendingSearch;
+
     @Shadow
     private IElementSearch elementSearch;
 
@@ -103,7 +107,7 @@ public abstract class IngredientFilterModernMixin {
             return jeiopt$invokeCreateElementSearch(clientConfig, elementPrefixParser, elementInfos, ingredientManager);
         }
         if (!JeiOptFilterBootstrap.canDeferFilter() && (!JeiOptExecutors.isJeiStartThread()
-            || (!JeiOptFeatureFlags.asyncIngredientFilter() && !JeiOptFeatureFlags.deferredIngredientFilter()))) {
+            || !JeiOptFeatureFlags.budgetedIngredientFilter())) {
             return TooltipSearchShadow.observeNativeBuild(elementInfos, elementPrefixParser, () ->
                 jeiopt$invokeCreateElementSearch(clientConfig, elementPrefixParser, elementInfos, ingredientManager));
         }
@@ -111,15 +115,11 @@ public abstract class IngredientFilterModernMixin {
             && !JeiOptFeatureFlags.tooltipSearchMetrics()) {
             var captured = DeferredNativeSearchStorage.capture(() -> jeiopt$invokeCreateElementSearch(
                 clientConfig, elementPrefixParser, List.of(), ingredientManager));
-            JeiOptFilterBootstrap.capture(elementInfos, ingredientManager, captured.value(), captured.storages());
+            jeiopt$pendingSearch = new JeiOptFilterBootstrap.Pending(elementInfos, ingredientManager, captured.value(), captured.storages());
             return captured.value();
         }
         IElementSearch emptySearch = jeiopt$invokeCreateElementSearch(clientConfig, elementPrefixParser, List.of(), ingredientManager);
-        JeiOptFilterBootstrap.capture(
-            elementInfos,
-            ingredientManager,
-            emptySearch
-        );
+        jeiopt$pendingSearch = new JeiOptFilterBootstrap.Pending(elementInfos, ingredientManager, emptySearch, List.of());
         return emptySearch;
     }
 
@@ -129,11 +129,13 @@ public abstract class IngredientFilterModernMixin {
         + "Lmezz/jei/api/runtime/IIngredientVisibility;Lmezz/jei/api/helpers/IColorHelper;"
         + "Lmezz/jei/common/config/IClientToggleState;)V", at = @At("RETURN"))
     private void jeiopt$scheduleAsyncBuild(CallbackInfo callbackInfo) {
-        JeiOptFilterBootstrap.Pending pending = JeiOptFilterBootstrap.take();
+        JeiOptFilterBootstrap.Pending pending = jeiopt$pendingSearch;
+        jeiopt$pendingSearch = null;
         if (pending == null) {
             return;
         }
 
+        JeiOptBenchmark.watchFilter(this, pending.ingredients());
         if (JeiOptFilterBootstrap.canDeferTooltip()) {
             JeiOptFilterBootstrap.scheduleTooltip(pending.ingredients(), pending.ingredientManager(), this.ingredientVisibility,
                 this.elementPrefixParser, pending.emptySearch(),
@@ -146,13 +148,15 @@ public abstract class IngredientFilterModernMixin {
         }
 
         if (JeiOptFilterBootstrap.canDeferFilter()) {
-            JeiOptFilterBootstrap.scheduleNative(pending.ingredients(), pending.ingredientManager(), this.ingredientVisibility,
-                this.elementPrefixParser, pending.emptySearch(), search -> this.elementSearch = search,
-                this::rebuildItemFilter, () -> { invalidateCache(); jeiopt$notifyTooltipReady(); }, pending.storages());
+            JeiOptFilterBootstrap.scheduleNative(pending, AsyncIngredientFilterBuilder.visibilityRule(ingredientVisibility),
+                elementPrefixParser,
+                () -> jeiopt$invokeCreateElementSearch(clientConfig, elementPrefixParser, pending.ingredients(), pending.ingredientManager()),
+                search -> elementSearch = search, this::rebuildItemFilter,
+                () -> { invalidateCache(); jeiopt$notifyTooltipReady(); });
             return;
         }
 
-        if (JeiOptFeatureFlags.asyncIngredientFilter() || JeiOptFeatureFlags.deferredIngredientFilter()) {
+        if (JeiOptFeatureFlags.budgetedIngredientFilter()) {
             jeiopt$scheduleBudgetedBuild(pending);
         }
     }

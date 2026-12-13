@@ -3,6 +3,7 @@ package com.tonywww.jeioptimize.runtime;
 import com.tonywww.jeioptimize.JeiOptimize;
 import net.minecraft.client.Minecraft;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -12,8 +13,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,7 +40,6 @@ public final class JeiOptExecutors {
 
     private static final Object LOCK = new Object();
     private static ExecutorService workerExecutor;
-    private static ForkJoinPool pureComputationPool;
     private static int workerThreadCount = DEFAULT_WORKER_THREADS;
 
     private static final Object JEI_START_LOCK = new Object();
@@ -120,14 +118,12 @@ public final class JeiOptExecutors {
     }
 
     public static long currentJeiStartGeneration() {
-        JeiStartTask task = CURRENT_JEI_START.get();
-        return task != null ? task.generation : JeiOptRuntimeState.currentGeneration();
+        return isJeiStartThread() ? CURRENT_JEI_START.get().generation : JeiOptRuntimeState.currentGeneration();
     }
 
     public static void checkJeiStartActive() {
-        JeiStartTask task = CURRENT_JEI_START.get();
-        if (task != null) {
-            ensureJeiStartActive(task);
+        if (isJeiStartThread()) {
+            ensureJeiStartActive(CURRENT_JEI_START.get());
         }
     }
 
@@ -217,67 +213,87 @@ public final class JeiOptExecutors {
 
     public static ExecutorService workerExecutor() {
         synchronized (LOCK) {
-            if (workerExecutor == null || workerExecutor.isShutdown()) {
-                workerExecutor = Executors.newFixedThreadPool(workerThreadCount, newWorkerThreadFactory());
-            }
-            return workerExecutor;
+            return workerExecutorLocked();
         }
+    }
+
+    private static ExecutorService workerExecutorLocked() {
+        // Stop may have cancelled the caller after its last chunk check. A retired
+        // startup must not recreate the worker pool after shutdown.
+        checkJeiStartActive();
+        if (workerExecutor == null || workerExecutor.isShutdown()) {
+            workerExecutor = Executors.newFixedThreadPool(workerThreadCount, newWorkerThreadFactory());
+        }
+        return workerExecutor;
     }
 
     public static void configureWorkerThreads(int requestedThreadCount) {
         int boundedThreadCount = clamp(requestedThreadCount, MIN_WORKER_THREADS, MAX_WORKER_THREADS);
+        ExecutorService previous;
         synchronized (LOCK) {
             if (workerThreadCount == boundedThreadCount) {
                 return;
             }
             workerThreadCount = boundedThreadCount;
-            shutdownWorkerExecutorLocked();
-            shutdownPureComputationPoolLocked();
+            previous = workerExecutor;
+            workerExecutor = null;
         }
-    }
-
-    public static ForkJoinPool pureComputationPool() {
-        synchronized (LOCK) {
-            if (pureComputationPool == null || pureComputationPool.isShutdown()) {
-                pureComputationPool = new ForkJoinPool(
-                    workerThreadCount,
-                    newPureWorkerThreadFactory(),
-                    (thread, error) -> LOGGER.error("Uncaught exception in {}", thread.getName(), error),
-                    false
-                );
-            }
-            return pureComputationPool;
-        }
+        stopWorkers(previous);
     }
 
     public static <T> CompletableFuture<T> supplyAsync(Supplier<T> supplier) {
         Objects.requireNonNull(supplier, "supplier");
-        return CompletableFuture.supplyAsync(supplier, workerExecutor());
+        CompletableFuture<T> result = new CompletableFuture<>();
+        synchronized (LOCK) {
+            workerExecutorLocked().execute(new WorkerTask<>(supplier, result));
+        }
+        return result;
     }
 
     public static CompletableFuture<Void> runAsync(Runnable runnable) {
         Objects.requireNonNull(runnable, "runnable");
-        return CompletableFuture.runAsync(runnable, workerExecutor());
+        return supplyAsync(() -> {
+            runnable.run();
+            return null;
+        });
     }
 
     public static void shutdownWorkerExecutor() {
+        ExecutorService previous;
         synchronized (LOCK) {
-            shutdownWorkerExecutorLocked();
-            shutdownPureComputationPoolLocked();
-        }
-    }
-
-    private static void shutdownWorkerExecutorLocked() {
-        if (workerExecutor != null) {
-            workerExecutor.shutdownNow();
+            previous = workerExecutor;
             workerExecutor = null;
         }
+        stopWorkers(previous);
     }
 
-    private static void shutdownPureComputationPoolLocked() {
-        if (pureComputationPool != null) {
-            pureComputationPool.shutdownNow();
-            pureComputationPool = null;
+    private static void stopWorkers(ExecutorService executor) {
+        if (executor == null) {
+            return;
+        }
+        // shutdownNow removes queued work without completing its futures. Completion callbacks
+        // may run inline and submit more work, so retire the pool and release LOCK first.
+        List<Runnable> abandoned = executor.shutdownNow();
+        for (Runnable task : abandoned) {
+            if (task instanceof WorkerTask<?> worker) {
+                worker.result().cancel(false);
+            } else if (task instanceof Future<?> future) {
+                future.cancel(false);
+            }
+        }
+    }
+
+    private record WorkerTask<T>(Supplier<T> action, CompletableFuture<T> result) implements Runnable {
+        @Override
+        public void run() {
+            if (result.isDone()) {
+                return;
+            }
+            try {
+                result.complete(action.get());
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
         }
     }
 
@@ -335,20 +351,6 @@ public final class JeiOptExecutors {
             thread.setUncaughtExceptionHandler((t, e) ->
                 LOGGER.error("Uncaught exception in {}", t.getName(), e)
             );
-            return thread;
-        };
-    }
-
-    private static ForkJoinPool.ForkJoinWorkerThreadFactory newPureWorkerThreadFactory() {
-        ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
-        return pool -> {
-            ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
-            thread.setName(JeiOptimize.MOD_ID + "-pure-" + thread.getPoolIndex());
-            thread.setDaemon(true);
-            thread.setPriority(Math.max(Thread.MIN_PRIORITY, Thread.NORM_PRIORITY - 1));
-            if (contextClassLoader != null) {
-                thread.setContextClassLoader(contextClassLoader);
-            }
             return thread;
         };
     }

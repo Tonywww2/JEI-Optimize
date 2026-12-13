@@ -1,6 +1,8 @@
 package com.tonywww.jeioptimize.integration;
 
 import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
+import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
@@ -18,7 +20,7 @@ public final class SfmFallingAnvilCache {
     private SfmFallingAnvilCache() {
     }
 
-    public static void clear() {
+    public static synchronized void clear() {
         CAPTURE.remove();
         cachedLayout = null;
     }
@@ -26,7 +28,8 @@ public final class SfmFallingAnvilCache {
     public static void beginCapture(boolean enabled) {
         CAPTURE.remove();
         if (enabled && !hasCurrentLayout()) {
-            CAPTURE.set(new Capture(new ArrayList<>(4)));
+            CAPTURE.set(new Capture(JeiOptExecutors.currentJeiStartGeneration(),
+                JeiOptFilterBootstrap.resourceRevision(), new ArrayList<>(4)));
         }
     }
 
@@ -41,14 +44,17 @@ public final class SfmFallingAnvilCache {
         }
     }
 
-    public static void endCapture() {
+    public static synchronized void endCapture() {
         Capture capture = CAPTURE.get();
         CAPTURE.remove();
-        if (capture == null || capture.lists().size() != 4) {
+        if (capture == null || capture.lists().size() != 4
+            || !JeiOptRuntimeState.isCurrent(capture.generation())
+            || capture.revision() != JeiOptFilterBootstrap.resourceRevision()
+            || capture.lists().get(2).size() != capture.lists().get(3).size()) {
             return;
         }
         cachedLayout = new CachedLayout(
-            JeiOptRuntimeState.currentGeneration(),
+            capture.generation(),
             capture.lists().get(0),
             capture.lists().get(1),
             capture.lists().get(2),
@@ -82,7 +88,7 @@ public final class SfmFallingAnvilCache {
         return layout != null && layout.generation() == JeiOptRuntimeState.currentGeneration();
     }
 
-    private record Capture(List<List<ItemStack>> lists) {
+    private record Capture(long generation, long revision, List<List<ItemStack>> lists) {
     }
 
     private record CachedLayout(

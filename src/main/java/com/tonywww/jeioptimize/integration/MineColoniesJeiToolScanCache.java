@@ -3,6 +3,7 @@ package com.tonywww.jeioptimize.integration;
 import com.tonywww.jeioptimize.JeiOptimize;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -26,7 +27,12 @@ public final class MineColoniesJeiToolScanCache {
     public static <T> T runScoped(Supplier<T> action) {
         State existing = CURRENT.get();
         if (existing != null) {
-            return action.get();
+            existing.match = null;
+            try {
+                return action.get();
+            } finally {
+                existing.match = null;
+            }
         }
 
         State state = new State();
@@ -56,20 +62,57 @@ public final class MineColoniesJeiToolScanCache {
         return true;
     }
 
-    public static Boolean getEquipment(Object equipmentType, Object stack) {
+    // Only a positive classification can lead to the level lookup. Limit its lifetime
+    // to the next lookup and never serve a result to a new checkIsEquipment call.
+    public static void rememberEquipment(Object type, ItemStack stack, boolean accepted) {
         State state = CURRENT.get();
-        return state == null ? null : state.get(state.equipment, equipmentType, stack);
-    }
-
-    public static void putEquipment(Object equipmentType, Object stack, boolean value) {
-        State state = CURRENT.get();
-        if (state != null) {
-            state.equipment.put(equipmentType, stack, value);
+        if (state == null) {
+            return;
+        }
+        state.match = null;
+        if (accepted && !state.snapshotFailed && stack != null && !stack.isEmpty()) {
+            try {
+                state.match = new Match(type, stack, stack.copy());
+            } catch (RuntimeException | LinkageError failure) {
+                state.reportFailure(failure);
+            }
         }
     }
 
+    public static boolean takeEquipmentMatch(Object type, ItemStack stack) {
+        State state = CURRENT.get();
+        if (state == null) {
+            return false;
+        }
+        state.lookups++;
+        Match match = state.match;
+        state.match = null;
+        if (match != null && match.type() == type && match.stack() == stack) {
+            try {
+                if (ItemStack.matches(stack, match.snapshot())) {
+                    state.hits++;
+                    return true;
+                }
+            } catch (RuntimeException | LinkageError failure) {
+                state.reportFailure(failure);
+            }
+        }
+        return false;
+    }
+
+    public static void clearMatch() {
+        State state = CURRENT.get();
+        if (state != null) {
+            state.match = null;
+        }
+    }
+
+    private record Match(Object type, ItemStack stack, ItemStack snapshot) {
+    }
+
     private static final class State {
-        private final LastValue<Boolean> equipment = new LastValue<>();
+        private Match match;
+        private boolean snapshotFailed;
         private Boolean emptyTweaksRules;
         private long lookups;
         private long hits;
@@ -82,13 +125,9 @@ public final class MineColoniesJeiToolScanCache {
             return emptyTweaksRules;
         }
 
-        private <T> T get(LastValue<T> cache, Object first, Object second) {
-            lookups++;
-            T value = cache.get(first, second);
-            if (value != null) {
-                hits++;
-            }
-            return value;
+        private void reportFailure(Throwable failure) {
+            snapshotFailed = true;
+            LOGGER.debug("MineColonies tool scan will check stacks directly after a snapshot failure", failure);
         }
 
         private static boolean hasNoTweaksItemTags() {
@@ -121,22 +160,6 @@ public final class MineColoniesJeiToolScanCache {
             } catch (ReflectiveOperationException | LinkageError ignored) {
                 return false;
             }
-        }
-    }
-
-    private static final class LastValue<T> {
-        private Object first;
-        private Object second;
-        private T value;
-
-        private T get(Object first, Object second) {
-            return this.first == first && this.second == second ? value : null;
-        }
-
-        private void put(Object first, Object second, T value) {
-            this.first = first;
-            this.second = second;
-            this.value = value;
         }
     }
 }

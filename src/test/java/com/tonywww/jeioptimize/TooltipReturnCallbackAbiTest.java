@@ -45,8 +45,8 @@ public final class TooltipReturnCallbackAbiTest {
 
     public static void verify() throws IOException {
         String[][] callbackOnly = {
-            {"RecipeAddTimingMixin", "jeiopt$addRecipesEnd"},
-            {"FuelRecipeMakerMixin", "jeiOptimize$compactFuelRecipes"},
+            {"RecipeAddTimingMixin", "jeiopt$addRecipesEnd", "recipeTimer"},
+            {"FuelRecipeMakerMixin", "jeiOptimize$compactFuelRecipes", "fuelManager"},
             {"ForgeMenuBatchMixin$Anvil", "jeiOptimize$computeFinalResult"},
             {"AnvilRecipeMakerTimingMixin", "jeiopt$anvilEnd"},
             {"AnvilRepresentativeContextMixin", "jeiOptimize$endRepresentativeSelection"},
@@ -60,9 +60,19 @@ public final class TooltipReturnCallbackAbiTest {
             MethodNode method = mixin.methods.stream().filter(candidate -> candidate.name.equals(callback[1]))
                 .findFirst().orElseThrow();
             Type[] arguments = Type.getArgumentTypes(method.desc);
-            check(arguments.length == 1 && arguments[0].getClassName().startsWith(
+            boolean shared = callback.length == 3;
+            check(arguments.length == (shared ? 2 : 1) && arguments[0].getClassName().startsWith(
                 "org.spongepowered.asm.mixin.injection.callback.CallbackInfo"),
                 callback[0] + ": RETURN must not read reused target argument slots");
+            if (shared) {
+                check(mixin.fields.stream().noneMatch(field -> field.desc.equals("Ljava/lang/ThreadLocal;")),
+                    callback[0] + ": exceptional return must not retain the invocation on its thread");
+                check(hasSharedRef(method, callback[2]), callback[0] + ": missing invocation-local RETURN state");
+                check(mixin.methods.stream().anyMatch(candidate -> {
+                    var inject = annotation(candidate, "Lorg/spongepowered/asm/mixin/injection/Inject;");
+                    return inject != null && onlyAtHead(inject) && hasSharedRef(candidate, callback[2]);
+                }), callback[0] + ": missing matching invocation-local HEAD state");
+            }
         }
         for (String name : List.of("AnvilEnchantmentRepresentativeMixin", "GrindstoneDisenchantModernMixin")) {
             ClassNode mixin = readResource(PACKAGE + name);
@@ -152,6 +162,19 @@ public final class TooltipReturnCallbackAbiTest {
             }
         }
         return false;
+    }
+
+    private static boolean hasSharedRef(MethodNode method, String name) {
+        Type[] arguments = Type.getArgumentTypes(method.desc);
+        int last = arguments.length - 1;
+        if (last < 0 || !arguments[last].getDescriptor().equals("Lcom/llamalad7/mixinextras/sugar/ref/LocalRef;")) {
+            return false;
+        }
+        List<AnnotationNode> annotations = new ArrayList<>();
+        addParameterAnnotations(annotations, method.visibleParameterAnnotations, last);
+        addParameterAnnotations(annotations, method.invisibleParameterAnnotations, last);
+        return annotations.stream().anyMatch(a -> a.desc.equals("Lcom/llamalad7/mixinextras/sugar/Share;")
+            && name.equals(value(a, "value")));
     }
 
     private static boolean readsArgumentsAfterHead(MethodNode method) {

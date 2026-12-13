@@ -25,6 +25,37 @@ stonecutter parameters {
 // build.gradle.kts) for every Stonecutter version, regardless of the currently active one.
 //   ./gradlew publishAllVersions
 // ---------------------------------------------------------------------------------------------------
+// Use just the current release section unless CI supplies its own notes.
+val releaseVersion = providers.gradleProperty("mod.version").get()
+val releaseChangelog by extra(
+    providers.environmentVariable("CHANGELOG").orElse(
+        providers.fileContents(layout.projectDirectory.file("CHANGELOG.md")).asText.map { text ->
+            val header = "## $releaseVersion"
+            text.lineSequence()
+                .dropWhile { it.trim() != header }.drop(1)
+                .takeWhile { !it.startsWith("## ") }
+                .joinToString("\n").trim()
+        }
+    )
+)
+
+tasks.register("verifyAllVersions") {
+    group = "verification"
+    description = "Builds and checks every loader before the first upload."
+    dependsOn(stonecutter.tasks.named("build").map { it.values })
+    inputs.property("releaseNotes", releaseChangelog)
+    doLast {
+        require(releaseChangelog.get().isNotBlank()) { "Missing changelog for $releaseVersion" }
+    }
+}
+
+subprojects {
+    // The upload itself must wait for every check, even when Gradle runs tasks in parallel.
+    tasks.matching { it.name == "publishCurseforge" }.configureEach {
+        dependsOn(":verifyAllVersions")
+    }
+}
+
 tasks.register("publishAllVersions") {
     group = "publishing"
     description = "Builds and publishes every Minecraft/loader version to CurseForge."

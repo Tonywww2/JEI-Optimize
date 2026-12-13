@@ -319,9 +319,9 @@ public final class JeiOptConfig {
             .define("batchGtceuRecipeRegistration", true);
         SYNC_CACHE_MINECOLONIES_TOOL_SCAN = builder
             .comment(
-                "Reuse repeated MineColonies Tweaks equipment checks while JEI generates tool recipes.",
+                "Reuse an equipment check when MineColonies repeats it to calculate the mining level.",
                 "Empty Tweaks rule sets are skipped; configured rules keep their original path.",
-                "The one-entry identity cache is discarded immediately after that category finishes.")
+                "Matches are single-use and require the same stack, count and item data during the JEI scan.")
             .define("cacheMineColoniesToolScan", true);
         SYNC_FIX_MINECOLONIES_ATTRIBUTE_MODIFIERS = builder
             .comment(
@@ -363,13 +363,14 @@ public final class JeiOptConfig {
                 "Ignored when all async features are disabled.")
             .defineInRange("workerThreads", 0, 0, 8);
         ASYNC_PARALLEL_THRESHOLD = builder
-            .comment("Minimum input size before pure indexing and warmup work uses multiple worker threads.")
+            .comment("Minimum recipe count for experimental parallel vanilla recipe warmup.")
             .defineInRange("parallelThreshold", 250, 1, 1000000);
         ASYNC_SNAPSHOT_BUDGET_MS = builder
             .comment("Retired compatibility key. This value is ignored.")
             .defineInRange("snapshotBudgetMs", 2, 1, 10);
         ASYNC_DEFERRED_INGREDIENT_FILTER = builder
-            .comment("Populate one isolated JEI ingredient search in client-tick-budgeted steps.")
+            .comment("Compatibility alias for asyncIngredientFilter. Either key enables budgeted indexing.",
+                "Set both to false to disable budgeted indexing.")
             .define("deferredIngredientFilter", true);
         ASYNC_TOOLTIP_SEARCH_INDEX = builder
             .comment("Experimental: capture tooltips on client ticks and build their native substring index on a worker.",
@@ -384,6 +385,7 @@ public final class JeiOptConfig {
         ASYNC_PARALLEL_INGREDIENT_FILTER = builder
             .comment(
                 "Populate one isolated JEI ingredient search incrementally on client ticks.",
+                "To disable, set both asyncIngredientFilter and deferredIngredientFilter to false.",
                 "Visibility, tooltip, tag, creative-tab, and color helpers stay on the client thread.",
                 "JEI waits for the complete index and publishes the sidebar once.",
                 "Enabled by default.")
@@ -392,7 +394,7 @@ public final class JeiOptConfig {
             .comment(
                 "Resolve recipe ingredient tags on worker threads before JEI validates recipes during startup.",
                 "Experimental: modded recipes and lazy ingredient caches are not always thread-safe.",
-                "JEI's own validation and registration still run unchanged on the main thread. Default false.")
+                "Only the first asynchronous startup can use this. JEI validates and registers recipes unchanged. Default false.")
             .define("parallelVanillaRecipes", false);
         ASYNC_STARTUP = builder
             .comment(

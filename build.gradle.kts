@@ -75,6 +75,9 @@ loom {
         runConfigs.all {
             vmArg("-Djet.benchmark=true")
             vmArg("-Djet.benchmark.autoExit=true")
+            if (project.findProperty("compatTest.reloadDuringIndex") == "true") {
+                vmArg("-Djet.benchmark.reloadDuringIndex=true")
+            }
             project.findProperty("compatTest.tooltipPrefix")?.toString()?.let {
                 vmArg("-Djet.benchmark.tooltipPrefix=$it")
             }
@@ -187,6 +190,7 @@ val compileTooltipTests = tasks.register<JavaCompile>("compileTooltipTests") {
 val tooltipTests = listOf(
     "instrumentation.TooltipMemoryDiagnosticsTest",
     "config.TooltipPluginThreadPolicyTest",
+    "content.TooltipContentFilterTest",
     "integration.TooltipMineColoniesAttributesTest",
     "index.TooltipDeferredStorageTest",
     "index.TooltipDirectSearchStorageTest",
@@ -194,6 +198,7 @@ val tooltipTests = listOf(
     "index.TooltipPipelineTest",
     "runtime.TooltipBuildGateTest",
     "runtime.TooltipStartupThreadGuardTest",
+    "recipe.TooltipRecipeLifecycleTest",
     "index.TooltipBackendTest",
     "index.TooltipUidCompatibilityTest",
     "runtime.TooltipCaptureContextTest",
@@ -239,6 +244,7 @@ tasks.named("check") { dependsOn("tooltipTest") }
 //   ./gradlew :1.20.1-forge:publishMods                  # a single loader
 //   ./gradlew publishAllVersions -Ppublish.dryRun=true   # validate the whole flow, upload nothing
 // ---------------------------------------------------------------------------------------------------
+val releaseChangelog: Provider<String> by rootProject.extra
 publishMods {
     // Architectury Loom's final (remapped) artifact - not the raw jar task output.
     file = tasks.named<net.fabricmc.loom.task.RemapJarTask>("remapJar").flatMap { it.archiveFile }
@@ -250,9 +256,7 @@ publishMods {
     // Validate the pipeline without uploading: -Ppublish.dryRun=true
     dryRun = providers.gradleProperty("publish.dryRun").map { it.toBoolean() }.orElse(false)
 
-    changelog = providers.environmentVariable("CHANGELOG")
-        .orElse(providers.provider { rootProject.file("CHANGELOG.md").takeIf { it.exists() }?.readText() })
-        .orElse("See the GitHub releases page.")
+    changelog = releaseChangelog
 
     curseforge {
         projectId = providers.gradleProperty("curseforge.projectId")

@@ -4,76 +4,73 @@ import com.tonywww.jeioptimize.config.JeiOptConfigSnapshot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 
 public final class JeiOptRuntimeState {
-    private static final AtomicLong NEXT_GENERATION = new AtomicLong();
     private static final Object LOCK = new Object();
-
-    private static long currentGeneration;
+    private static volatile long currentGeneration;
     private static final List<CompletableFuture<?>> pendingTasks = new ArrayList<>();
-    private static final AtomicBoolean RUNTIME_UNLOADED_ONCE = new AtomicBoolean(false);
+    private static boolean started;
+    private static volatile boolean runtimeUnloadedOnce;
 
     private JeiOptRuntimeState() {
     }
 
-    /**
-     * Marks that JEI's runtime has been torn down at least once (a reload/rebuild has occurred).
-     * Used to restrict main-thread parallel passes to the initial, exclusive startup only.
-     */
-    public static void markRuntimeUnloaded() {
-        RUNTIME_UNLOADED_ONCE.set(true);
-    }
-
-    /**
-     * @return whether JEI's runtime has been unloaded at least once (any rebuild after first start).
-     */
+    /** JEI can call stop before the first start. Only an actual earlier start prevents warmup. */
     public static boolean hasRuntimeUnloadedOnce() {
-        return RUNTIME_UNLOADED_ONCE.get();
+        return runtimeUnloadedOnce;
     }
 
-    /** Starts a new JEI lifecycle and invalidates every task from an older start. */
     public static long beginStart() {
-        synchronized (LOCK) {
-            cancelPendingTasksLocked();
-            JeiOptConfigSnapshot.capture();
-            currentGeneration = NEXT_GENERATION.incrementAndGet();
-            return currentGeneration;
-        }
-    }
-
-    public static long currentGeneration() {
-        synchronized (LOCK) {
-            return currentGeneration;
-        }
-    }
-
-    public static boolean isCurrent(long generation) {
-        synchronized (LOCK) {
-            return currentGeneration == generation;
-        }
+        return advanceGeneration(true);
     }
 
     public static void invalidate() {
-        synchronized (LOCK) {
-            cancelPendingTasksLocked();
-            JeiOptConfigSnapshot.clear();
-            currentGeneration = NEXT_GENERATION.incrementAndGet();
-        }
+        advanceGeneration(false);
     }
 
-    public static void track(CompletableFuture<?> task) {
-        if (task == null) {
+    private static long advanceGeneration(boolean starting) {
+        List<CompletableFuture<?>> oldTasks;
+        long generation;
+        synchronized (LOCK) {
+            if (starting) {
+                JeiOptConfigSnapshot.capture();
+            } else {
+                JeiOptConfigSnapshot.clear();
+            }
+            runtimeUnloadedOnce = started;
+            started |= starting;
+            oldTasks = drainTasksLocked();
+            generation = ++currentGeneration;
+        }
+        // Publish the new generation before any synchronous completion callback can run.
+        cancel(oldTasks);
+        return generation;
+    }
+
+    public static long currentGeneration() {
+        return currentGeneration;
+    }
+
+    public static boolean isCurrent(long generation) {
+        return currentGeneration == generation;
+    }
+
+    public static void track(long generation, CompletableFuture<?> task) {
+        if (task == null || task.isDone()) {
             return;
         }
+        boolean current;
         synchronized (LOCK) {
-            if (task.isDone()) {
-                return;
+            current = currentGeneration == generation;
+            if (current) {
+                pendingTasks.add(task);
             }
-            pendingTasks.add(task);
         }
-        task.whenComplete((ignoredResult, ignoredError) -> untrack(task));
+        if (current) {
+            task.whenComplete((ignoredResult, ignoredError) -> untrack(task));
+        } else {
+            task.cancel(false);
+        }
     }
 
     public static void untrack(CompletableFuture<?> task) {
@@ -82,19 +79,14 @@ public final class JeiOptRuntimeState {
         }
     }
 
-    public static void cancelPendingTasks() {
-        synchronized (LOCK) {
-            cancelPendingTasksLocked();
-        }
+    private static List<CompletableFuture<?>> drainTasksLocked() {
+        List<CompletableFuture<?>> tasks = List.copyOf(pendingTasks);
+        pendingTasks.clear();
+        return tasks;
     }
 
-    private static void cancelPendingTasksLocked() {
-        if (pendingTasks.isEmpty()) {
-            return;
-        }
-        List<CompletableFuture<?>> toCancel = List.copyOf(pendingTasks);
-        pendingTasks.clear();
-        for (CompletableFuture<?> task : toCancel) {
+    private static void cancel(List<CompletableFuture<?>> tasks) {
+        for (CompletableFuture<?> task : tasks) {
             task.cancel(true);
         }
     }

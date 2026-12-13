@@ -194,7 +194,7 @@ public final class TooltipIndexPipeline {
 
     public record Batch(List<TooltipSearchSnapshot> snapshots, long bytes, long characters) {
         public Batch(List<TooltipSearchSnapshot> snapshots) {
-            this(List.copyOf(snapshots), snapshots.stream().mapToLong(TooltipIndexPipeline::estimatedBytes).sum() + 64,
+            this(snapshots, snapshots.stream().mapToLong(TooltipIndexPipeline::estimatedBytes).sum() + 64,
                 snapshots.stream().flatMap(snapshot -> snapshot.tooltipStrings().stream()).mapToLong(String::length).sum());
         }
 
@@ -207,11 +207,15 @@ public final class TooltipIndexPipeline {
     }
 
     public static long estimatedBytes(TooltipSearchSnapshot snapshot) {
-        long weight = 64;
+        long characters = 0;
         for (String text : snapshot.tooltipStrings()) {
-            weight += 48L + 2L * text.length();
+            characters += text.length();
         }
-        return weight;
+        return estimatedBytes(snapshot.tooltipStrings().size(), characters);
+    }
+
+    static long estimatedBytes(int strings, long characters) {
+        return 64L + 48L * strings + 2L * characters;
     }
 
     public record Metrics(int submitted, int consumed, int peakQueued, long bytes, long characters,

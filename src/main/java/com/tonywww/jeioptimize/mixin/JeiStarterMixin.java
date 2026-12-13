@@ -2,10 +2,12 @@ package com.tonywww.jeioptimize.mixin;
 
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
-import com.tonywww.jeioptimize.integration.JeiOptStartupDriver;
+import com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics;
 import com.tonywww.jeioptimize.instrumentation.JeiRuntimeGeneration;
 import com.tonywww.jeioptimize.instrumentation.JeiRuntimeVersion;
+import com.tonywww.jeioptimize.integration.JeiOptStartupDriver;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
+import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
 import mezz.jei.library.startup.JeiStarter;
@@ -48,6 +50,7 @@ public abstract class JeiStarterMixin {
         if (!JeiOptFeatureFlags.asyncStartup() || !minecraft.isSameThread()) {
             return;
         }
+        JeiOptFilterBootstrap.begin(generation);
         JeiOptStartupProgressState.begin(generation);
         JeiOptimize.LOGGER.info(
                 "JEI Optimize: running JEI startup on a background thread; the render thread stays "
@@ -58,14 +61,15 @@ public abstract class JeiStarterMixin {
                 ((JeiStarter) (Object) this).start();
                 JeiOptStartupProgressState.markRuntimeComplete(generation);
             } catch (Throwable t) {
+                JeiOptFilterBootstrap.cancelTiming(generation);
                 if (JeiOptExecutors.isJeiStartCancellation(t)
                     || !JeiOptRuntimeState.isCurrent(generation)) {
-                    com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics.finish(generation, "cancelled");
+                    JeiMemoryDiagnostics.finish(generation, "cancelled");
                     JeiOptimize.LOGGER.info("JEI Optimize stopped a cancelled JEI startup before runtime publication.");
                     JeiOptStartupProgressState.cancel(generation);
                     return;
                 }
-                com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics.finish(generation, "failed");
+                JeiMemoryDiagnostics.finish(generation, "failed");
                 JeiOptStartupProgressState.cancel(generation);
                 JeiOptimize.LOGGER.error("JEI failed to start on the background thread", t);
                 minecraft.execute(() -> {
@@ -84,7 +88,7 @@ public abstract class JeiStarterMixin {
 
     @Inject(method = "start", at = @At("RETURN"))
     private void jeiOptimize$finishMemoryDiagnostics(CallbackInfo ci) {
-        com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics.finish(
+        JeiMemoryDiagnostics.finish(
             JeiOptExecutors.currentJeiStartGeneration(), "started");
     }
 }

@@ -21,7 +21,9 @@ In large modpacks, JEI spends several seconds building its ingredient search ind
 
   Visible effect: the game remains responsive while the bar advances, and the JEI item list appears complete in one update instead of repeatedly rebuilding partial pages.
 
-  On JEI builds with Lucene search (15.73+, 19.68+, 29.51+), ingredients are added to JEI's own search on client ticks, then each search storage writes its index on a separate tick before the sidebar appears. Builds that create the whole search in one factory call (15.24-15.72, 19.42-19.67, 29.43-29.50) receive an empty search that is filled the same way, with JEI's bulk builders kept open until the last ingredient; JEI 19.37-19.39 collect the constructor's individual adds instead. On Lucene-based builds, a failed budgeted build publishes JEI's own synchronous search instead.
+  On JEI builds with Lucene search (15.73+, 19.68+, 29.51+), ingredients are added to JEI's own search on client ticks, then JEI finishes its search storages before the sidebar appears. A storage that takes under 1 ms can share its tick with one more storage if over 1 ms remains in the budget. Builds that create the whole search in one factory call (15.24-15.72, 19.42-19.67, 29.43-29.50) receive an empty search that is filled the same way, with JEI's bulk builders kept open until the last ingredient; JEI 19.37-19.39 collect the constructor's individual adds instead. If a deferred write fails, JET retries once using a fresh native search on the client thread. Leaving the world cancels the build.
+
+  During a resource reload or language change, JET refreshes the full index before publishing the sidebar. Early builds with incompatible search insertion methods, including JEI 15.20.0.111, use JEI's native filter.
 
   While this progress panel is visible, JEI-specific keyboard and mouse actions are temporarily
   ignored because JEI has registered those listeners but has not published the runtime they need.
@@ -85,10 +87,12 @@ replaced the client font's text measurement; replacement layout engines may only
 | `enabled` | general | `true` | Master switch. When `false`, the mod does nothing and JEI behaves normally. |
 | `asyncStartup` | async | `true` | Run JEI startup serially on a dedicated background thread; cancel it on world exit, timeout, or server shutdown. |
 | `mainThreadPlugins` | async | Five known plugin IDs | Route matching JEI plugin callbacks to the client thread. Add a full `modid:path`, or just `modid` to match every plugin from that mod. |
-| `asyncIngredientFilter` | async | `true` | Build an isolated ingredient filter in client-thread-safe chunks, then publish the complete sidebar once. |
-| `parallelVanillaRecipes` | async | `false` | Experimentally pre-resolve recipe ingredients across worker threads. |
+| `asyncIngredientFilter` | async | `true` | Build the filter on client ticks and publish the complete sidebar once. Set both this key and `deferredIngredientFilter` to false to turn it off. |
+| `ingredientFilterBudgetMs` | async | `10` | Target time for a client tick of indexing, in milliseconds. One ingredient or storage write can exceed it. |
+| `ingredientFilterChunkSize` | async | `500` | Ingredients per progress step. JET checks the deadline after each ingredient. |
+| `parallelVanillaRecipes` | async | `false` | Pre-resolve recipe ingredients during the first asynchronous startup only. Experimental and disabled by default. |
 | `workerThreads` | async | `0` | Worker count for derived tasks; `0` selects CPU cores minus two, clamped to 1-8. |
-| `parallelThreshold` | async | `250` | Minimum immutable snapshot count before pure index work uses multiple workers. |
+| `parallelThreshold` | async | `250` | Minimum recipe count for experimental parallel vanilla recipe warmup. |
 | `pluginTiming` | diagnostics | `false` | Log per-plugin, per-phase JEI startup timings (for measurement). |
 | `memoryDiagnostics` | diagnostics | `false` | Sample whole-JVM heap use every 250 ms during JEI startup; log the observed peak and GC count/time changes. No explicit GC is requested; these values are not JEI-owned or retained heap sizes. |
 | `registrationCounts` | diagnostics | `false` | Log per-plugin recipe and ingredient registration counts. |
@@ -122,6 +126,8 @@ Remaining flags in the file are experimental and off by default.
 
 For loading memory, allocation stacks and retained-object analysis, see the [three-version memory study](docs/memory-study-2026-10-13.md) and `scripts/test-jei-memory.ps1`.
 
+The [0.15.0 implementation report](docs/implementation-0.14.11.md) includes paired sidebar timings, allocation measurements, resource reload tests and compatibility results.
+
 ## Building
 
 Run Gradle on JDK 21 or newer. The Forge (1.20.1) target compiles to Java 17, NeoForge (1.21.1) to Java 21, and NeoForge (26.1.2) to Java 25. A JDK 25 toolchain must be available to build the 26.1.2 target.
@@ -145,7 +151,17 @@ For an existing test world in the target's run directory:
 
     ./scripts/test-jei-compat.ps1 -Loader neoforge -MinecraftVersion 26.1.2 -World port-test -RequireSidebar
 
+The compatibility script uses a JDK 21 or newer from `JAVA_HOME` or looks under `Program Files\Java`, preferring JDK 21. Use `-JavaHome` to select another installation.
+
+When overriding JEI, select a compatible Mezz Config version with `-MezzConfigVersion` as needed. For example, JEI 29.53.0.115 on Minecraft 26.1.2 requires Mezz Config 0.6.10 or a newer 0.x release. The script reports loader dependency errors and checks the actual JAR for exact numeric JEI versions.
+
+Use `-RequireSidebar` on any target to require a visible sidebar and 120 search calls. Add `-ReloadDuringIndex` on a supported deferred filter to reload resources during indexing and verify the published elements and cache keys. Use an isolated test world. The script writes a 1 ms budget and 50-item steps for this test unless you pass `-KeepConfig`.
+
+    ./scripts/test-jei-compat.ps1 -Loader forge -MinecraftVersion 1.20.1 -RunDirectory build/reload-test -World copied-world -ReloadDuringIndex
+
 ### Publishing
+
+Run `./gradlew verifyAllVersions` to build and check all three targets and verify the current changelog. Each upload waits for all checks. The default release notes come from the section for `mod.version` in `CHANGELOG.md`. Set `CHANGELOG` to supply custom notes.
 
 `scripts/dryrun.ps1` and `scripts/publish.ps1` build every loader and push the release to CurseForge via the `mod-publish-plugin`:
 
@@ -189,8 +205,8 @@ is created on the placeholder's first draw after the runtime is published.
 
 `VanillaRecipesMixin` targets JEI's `VanillaRecipes`:
 
-- At the head of `getCraftingRecipes`, `VanillaRecipeWarmup` snapshots the recipe manager and asks worker threads to resolve each recipe's ingredient tags before JEI performs its normal validation.
-- JEI still validates, orders and registers every recipe on the main thread; the worker results are discarded after populating Minecraft's lazy ingredient caches.
+- During the first asynchronous startup, `VanillaRecipeWarmup` checks the recipe count against `parallelThreshold`. If the work splits into at least two chunks, the startup thread and workers resolve ingredient tags before JEI validates the recipes.
+- JEI keeps control of validation, ordering and registration. Leaving the world cancels queued work and releases the startup thread.
 - Modded `Recipe` implementations and ingredient caches may perform mutable or main-thread-only work. The feature therefore defaults off and should only be enabled after testing the target modpack.
 
 ### Generated recipe compaction

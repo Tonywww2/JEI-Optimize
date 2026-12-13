@@ -2,6 +2,7 @@ package com.tonywww.jeioptimize.recipe;
 
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import mezz.jei.api.recipe.vanilla.IJeiBrewingRecipe;
 
@@ -17,16 +18,20 @@ public final class BrewingRecipeIndex {
     private BrewingRecipeIndex() {
     }
 
+    public static void clear() {
+        INDEX.clear(JeiOptRuntimeState.currentGeneration());
+    }
+
     public static boolean prepare(Collection<IJeiBrewingRecipe> recipes) {
         return INDEX.prepare(
             recipes,
-            JeiOptRuntimeState.currentGeneration(),
+            JeiOptExecutors.currentJeiStartGeneration(),
             JeiOptFeatureFlags.indexedBrewingLookup()
         );
     }
 
     public static boolean usable(Collection<IJeiBrewingRecipe> recipes) {
-        long generation = JeiOptRuntimeState.currentGeneration();
+        long generation = JeiOptExecutors.currentJeiStartGeneration();
         boolean usable = INDEX.usable(
             recipes,
             generation,

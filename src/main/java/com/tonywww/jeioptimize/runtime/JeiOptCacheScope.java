@@ -71,14 +71,17 @@ public final class JeiOptCacheScope {
             return supplier.get();
         }
 
-        long currentGeneration = JeiOptRuntimeState.currentGeneration();
+        long currentGeneration;
+        Map<Object, Object> cache;
         synchronized (LOCK) {
+            JeiOptExecutors.checkJeiStartActive();
+            currentGeneration = JeiOptExecutors.currentJeiStartGeneration();
             if (generation != currentGeneration) {
                 generation = currentGeneration;
                 caches.clear();
             }
 
-            Map<Object, Object> cache = cache(namespace);
+            cache = cache(namespace);
             Object cached = cache.get(key);
             if (cached != null || cache.containsKey(key)) {
                 @SuppressWarnings("unchecked")
@@ -90,8 +93,9 @@ public final class JeiOptCacheScope {
         T value = supplier.get();
 
         synchronized (LOCK) {
-            if (generation == currentGeneration && JeiOptRuntimeState.isCurrent(currentGeneration)) {
-                cache(namespace).put(key, value);
+            // Resource reloads can replace the map without advancing the JEI generation.
+            if (caches.get(namespace) == cache && JeiOptRuntimeState.isCurrent(currentGeneration)) {
+                cache.put(key, value);
             }
         }
 

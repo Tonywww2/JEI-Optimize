@@ -94,7 +94,8 @@ public final class JeiRecipeGenerationLimiter {
         //? if >=26.1 {
         /*return context.limiter().shouldKeep(enchantmentGroup, itemKey, ItemStackRepresentativeSelector.itemKey(stack));
         *///?} else {
-        return context.limiter().shouldKeep(enchantmentGroup, (String) itemKey);
+        String family = itemKey instanceof String key ? key : ItemStackRepresentativeSelector.itemKey(stack);
+        return context.limiter().shouldKeep(enchantmentGroup, itemKey, family);
         //?}
     }
 

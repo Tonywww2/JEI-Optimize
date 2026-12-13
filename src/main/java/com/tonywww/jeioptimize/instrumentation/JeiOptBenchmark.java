@@ -8,8 +8,11 @@ import jdk.jfr.Name;
 import jdk.jfr.StackTrace;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.runtime.IJeiRuntime;
+import mezz.jei.gui.ingredients.IListElementInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+
+import java.util.List;
 
 public final class JeiOptBenchmark {
     public static final boolean ENABLED = Boolean.getBoolean("jet.benchmark");
@@ -25,6 +28,8 @@ public final class JeiOptBenchmark {
     private static boolean done;
     private static boolean opened;
     private static String previousFilter;
+    private static IndexReloadCheck reloadCheck;
+    private static int deferredVisibility;
 
     private JeiOptBenchmark() {}
 
@@ -34,7 +39,25 @@ public final class JeiOptBenchmark {
         }
     }
 
+    public static void visibilityDeferred() {
+        deferredVisibility++;
+    }
+
+    public static void watchFilter(Object filter, List<? extends IListElementInfo<?>> infos) {
+        if (!ENABLED) {
+            return;
+        }
+        JeiOptimize.LOGGER.info("JET benchmark constructor visibility deferred: skipped={}, ingredients={}",
+            deferredVisibility, infos.size());
+        deferredVisibility = 0;
+        if (Boolean.getBoolean("jet.benchmark.reloadDuringIndex")) {
+            reloadCheck = new IndexReloadCheck(filter, infos);
+        }
+    }
+
     public static void clear() {
+        reloadCheck = null;
+        deferredVisibility = 0;
         runtime = null;
         level = null;
         previousFilter = null;
@@ -68,16 +91,25 @@ public final class JeiOptBenchmark {
         tick.nanos = System.nanoTime() - tickStarted;
         tick.generation = JeiOptRuntimeState.currentGeneration();
         tick.commit();
+        if (reloadCheck != null) {
+            reloadCheck.tick(minecraft);
+        }
         if (!opened && minecraft.screen == null) {
             minecraft.setScreen(new InventoryScreen(minecraft.player));
             opened = true;
             JeiOptimize.LOGGER.info("JET benchmark inventory opened: generation={}, startupBlocked={}",
                 JeiOptRuntimeState.currentGeneration(), JeiOptStartupProgressState.blocksJeiInput());
         }
-        if (runtime == null || JeiOptStartupProgressState.blocksJeiInput() || sidebarStarted == 0) {
+        if (runtime == null || JeiOptStartupProgressState.blocksJeiInput()) {
             return;
         }
-        if (++readyTicks <= 60) {
+        if (reloadCheck != null) {
+            if (!reloadCheck.verify()) {
+                return;
+            }
+            reloadCheck = null;
+        }
+        if (sidebarStarted == 0 || ++readyTicks <= 60) {
             return;
         }
         if (readyTicks == 61 && Boolean.getBoolean("jet.benchmark.requireBookmarks")) {

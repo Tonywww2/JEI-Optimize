@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.recipe;
 
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -16,9 +16,6 @@ public final class RepresentativeItemLimiter {
     }
 
     public boolean shouldKeep(Object groupKey, String itemKey) {
-        if (groupKey == null || itemKey == null || itemKey.isBlank()) {
-            return true;
-        }
         return shouldKeep(groupKey, itemKey, itemKey);
     }
 
@@ -28,7 +25,7 @@ public final class RepresentativeItemLimiter {
         }
         consideredCount++;
         return groups.computeIfAbsent(groupKey, ignored -> new GroupSelection())
-            .shouldKeep(itemKey, familyKey(familyItemKey), limitPerGroup);
+            .shouldKeep(itemKey, familyItemKey, limitPerGroup);
     }
 
     public int groupCount() {
@@ -68,15 +65,14 @@ public final class RepresentativeItemLimiter {
     }
 
     private static final class GroupSelection {
-        private final Set<Object> items = new LinkedHashSet<>();
-        private final Set<String> families = new LinkedHashSet<>();
+        private final Set<Object> items = new HashSet<>();
+        private final Set<String> families = new HashSet<>();
 
-        private boolean shouldKeep(Object itemKey, String familyKey, int limit) {
-            if (items.size() >= limit || items.contains(itemKey) || families.contains(familyKey)) {
+        private boolean shouldKeep(Object itemKey, String familyItemKey, int limit) {
+            if (items.size() >= limit || items.contains(itemKey) || !families.add(familyKey(familyItemKey))) {
                 return false;
             }
             items.add(itemKey);
-            families.add(familyKey);
             return true;
         }
 

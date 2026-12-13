@@ -17,7 +17,8 @@ public abstract class ClientTickHookMixin {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void jeiOptimize$startTickTiming(CallbackInfo callbackInfo) {
-        jeiOptimize$tickStarted = System.nanoTime();
+        jeiOptimize$tickStarted = JeiOptBenchmark.ENABLED || JeiOptFilterBootstrap.isTimingStartup()
+            ? System.nanoTime() : 0L;
     }
 
     @Inject(method = "tick", at = @At("TAIL"))

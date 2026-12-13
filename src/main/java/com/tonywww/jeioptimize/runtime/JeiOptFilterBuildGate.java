@@ -7,19 +7,35 @@ import java.util.concurrent.CompletableFuture;
 public final class JeiOptFilterBuildGate {
     private long generation = Long.MIN_VALUE;
     private final List<CompletableFuture<?>> builds = new ArrayList<>();
+    // Only the plugin that registered work needs a wait. Final publication still checks every failure.
+    private volatile boolean newBuilds;
 
-    public synchronized void begin(long generation) {
-        clear();
-        this.generation = generation;
+    public void begin(long generation) {
+        List<CompletableFuture<?>> pending;
+        synchronized (this) {
+            pending = List.copyOf(builds);
+            builds.clear();
+            newBuilds = false;
+            this.generation = generation;
+        }
+        // Cancellation runs completion callbacks inline. Keep them out of the gate lock.
+        pending.forEach(build -> build.cancel(false));
     }
 
-    public synchronized boolean register(long generation, CompletableFuture<?> build) {
-        if (this.generation != generation) {
-            build.cancel(false);
-            return false;
+    public boolean register(long generation, CompletableFuture<?> build) {
+        synchronized (this) {
+            if (this.generation == generation) {
+                builds.add(build);
+                newBuilds = true;
+                return true;
+            }
         }
-        builds.add(build);
-        return true;
+        build.cancel(false);
+        return false;
+    }
+
+    public boolean hasNewBuilds() {
+        return newBuilds;
     }
 
     public synchronized CompletableFuture<Void> completion(long generation) {
@@ -28,15 +44,13 @@ public final class JeiOptFilterBuildGate {
             cancelled.cancel(false);
             return cancelled;
         }
+        newBuilds = false;
         CompletableFuture<Void> completion = CompletableFuture.allOf(builds.toArray(CompletableFuture[]::new));
         builds.removeIf(build -> build.isDone() && !build.isCompletedExceptionally());
         return completion;
     }
 
-    public synchronized void clear() {
-        generation = Long.MIN_VALUE;
-        List<CompletableFuture<?>> pending = List.copyOf(builds);
-        builds.clear();
-        pending.forEach(build -> build.cancel(false));
+    public void clear() {
+        begin(Long.MIN_VALUE);
     }
 }

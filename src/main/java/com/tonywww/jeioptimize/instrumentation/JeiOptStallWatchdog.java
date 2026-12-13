@@ -62,7 +62,7 @@ public final class JeiOptStallWatchdog {
             if (watch.samples == 0) {
                 return;
             }
-            report = watch.report(System.nanoTime(), false);
+            report = watch.report(System.nanoTime(), null);
         }
         logReport(report);
     }
@@ -79,16 +79,25 @@ public final class JeiOptStallWatchdog {
                 }
                 Thread.sleep(SAMPLE_INTERVAL_MS);
                 long thresholdNanos = TimeUnit.SECONDS.toNanos(JeiOptFeatureFlags.stallThresholdSeconds());
+                synchronized (LOCK) {
+                    if (active != watch || System.nanoTime() - watch.startNanos < thresholdNanos) {
+                        continue;
+                    }
+                }
+                // Taking a remote thread stack can block. Let completed callbacks leave the
+                // watchdog immediately, and discard the sample if the call has changed.
+                StackTraceElement[] stack = watch.thread.getStackTrace();
                 Report report = null;
                 synchronized (LOCK) {
+                    if (active != watch) {
+                        continue;
+                    }
                     long now = System.nanoTime();
-                    if (active == watch && now - watch.startNanos >= thresholdNanos) {
-                        watch.sample();
-                        if (watch.lastLiveReportNanos == 0L
-                            || now - watch.lastLiveReportNanos >= LIVE_REPORT_INTERVAL_NANOS) {
-                            watch.lastLiveReportNanos = now;
-                            report = watch.report(now, true);
-                        }
+                    watch.sample(stack);
+                    if (watch.lastLiveReportNanos == 0L
+                        || now - watch.lastLiveReportNanos >= LIVE_REPORT_INTERVAL_NANOS) {
+                        watch.lastLiveReportNanos = now;
+                        report = watch.report(now, stack);
                     }
                 }
                 if (report != null) {
@@ -107,7 +116,7 @@ public final class JeiOptStallWatchdog {
         private final String label;
         private final Thread thread;
         private final long startNanos = System.nanoTime();
-        private final Map<String, Integer> frameCounts = new HashMap<>();
+        private Map<String, Integer> frameCounts;
         private int samples;
         private long lastLiveReportNanos;
 
@@ -116,15 +125,21 @@ public final class JeiOptStallWatchdog {
             this.thread = thread;
         }
 
-        private void sample() {
-            String frame = topApplicationFrame(thread.getStackTrace());
+        private void sample(StackTraceElement[] stack) {
+            String frame = topApplicationFrame(stack);
             if (frame != null) {
+                if (frameCounts == null) {
+                    frameCounts = new HashMap<>();
+                }
                 frameCounts.merge(frame, 1, Integer::sum);
                 samples++;
             }
         }
 
         private List<String> topFrames() {
+            if (frameCounts == null) {
+                return List.of();
+            }
             List<String> lines = new ArrayList<>();
             frameCounts.entrySet().stream()
                 .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
@@ -134,14 +149,14 @@ public final class JeiOptStallWatchdog {
             return lines;
         }
 
-        private Report report(long now, boolean live) {
+        private Report report(long now, StackTraceElement[] stack) {
             return new Report(
                 label,
                 now - startNanos,
                 samples,
                 topFrames(),
-                live ? applicationFrames(thread.getStackTrace()) : List.of(),
-                live
+                stack != null ? applicationFrames(stack) : List.of(),
+                stack != null
             );
         }
     }

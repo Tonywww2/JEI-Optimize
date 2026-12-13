@@ -7,12 +7,16 @@ import java.util.concurrent.CompletionException;
 public final class TooltipBuildGateTest {
     public static void main(String[] arguments) {
         verifyPublicationProgress();
+        verifySearchFailurePolicy();
         JeiOptFilterBuildGate gate = new JeiOptFilterBuildGate();
         gate.begin(1);
+        check(!gate.hasNewBuilds(), "ordinary plugin callbacks need no wait");
         CompletableFuture<Void> capture = new CompletableFuture<>();
         CompletableFuture<Void> publication = new CompletableFuture<>();
         check(gate.register(1, capture) && gate.register(1, publication), "register");
+        check(gate.hasNewBuilds(), "wait after the registering plugin's timer stops");
         CompletableFuture<Void> completion = gate.completion(1);
+        check(!gate.hasNewBuilds(), "later plugins do not repeat the wait");
         capture.complete(null);
         check(!completion.isDone(), "capture is not publication");
         publication.complete(null);
@@ -21,20 +25,32 @@ public final class TooltipBuildGateTest {
         CompletableFuture<Void> failing = new CompletableFuture<>();
         gate.register(2, failing);
         failing.completeExceptionally(new IllegalStateException("test"));
+        check(gate.completion(1).isCancelled() && gate.hasNewBuilds(), "stale waits cannot consume new work");
         check(gate.completion(2).isCompletedExceptionally(), "failure must propagate");
+        check(!gate.hasNewBuilds(), "failed build is not attributed to each subsequent plugin");
         check(gate.completion(2).isCompletedExceptionally(), "publication recheck cannot forget failed build");
         gate.begin(3);
         CompletableFuture<Void> old = new CompletableFuture<>();
         gate.register(3, old);
+        CompletableFuture<Boolean> callbackHoldsLock = new CompletableFuture<>();
+        old.whenComplete((v, e) -> callbackHoldsLock.complete(Thread.holdsLock(gate)));
         CompletableFuture<Void> oldCompletion = gate.completion(3);
         gate.begin(4);
+        check(Boolean.FALSE.equals(callbackHoldsLock.getNow(null)), "cancel callbacks run outside the gate lock");
         check(old.isCancelled() && oldCompletion.isCompletedExceptionally(), "cancel old generation");
         CompletableFuture<Void> stale = new CompletableFuture<>();
         check(!gate.register(3, stale) && stale.isCancelled(), "reject stale registration");
+        check(!gate.hasNewBuilds(), "stale registration cannot trigger a wait");
         check(gate.completion(3).isCancelled(), "reject stale wait");
         check(!old.complete(null), "late result cannot revive old build");
         gate.clear();
         check(gate.completion(4).isCancelled(), "clear");
+        JeiOptTooltipCache disabled = new JeiOptTooltipCache(0);
+        disabled.put(0, new java.util.AbstractList<>() {
+            @Override public int size() { return 1; }
+            @Override public String get(int index) { throw new AssertionError("disabled cache reads text"); }
+        });
+        check(disabled.get(0) == null && disabled.weight() == 0, "disabled cache bypasses accounting");
         JeiOptTooltipCache cache = new JeiOptTooltipCache(200);
         cache.put(0, java.util.List.of());
         check(cache.get(0) != null && cache.get(0).isEmpty(), "cached empty is not a miss");
@@ -45,7 +61,48 @@ public final class TooltipBuildGateTest {
         check(cache.get(2) == null && cache.weight() <= 200, "bounded cache bypass");
         cache.clear();
         check(cache.get(0) == null && cache.weight() == 0, "cache teardown");
+        verifyInactiveProgress();
         System.out.println("TooltipBuildGateTest passed");
+    }
+
+    private static void verifySearchFailurePolicy() {
+        check(JeiOptFilterBootstrap.recoverableFailure(null) == null, "no fallback on success");
+        var writerFailure = new IllegalStateException("writer");
+        var missingMethod = new NoSuchMethodError("runtime search backend");
+        check(JeiOptFilterBootstrap.recoverableFailure(new CompletionException(writerFailure)) == writerFailure
+            && JeiOptFilterBootstrap.recoverableFailure(missingMethod) == missingMethod, "retry native construction");
+        var cancelled = new CancellationException();
+        try {
+            JeiOptFilterBootstrap.recoverableFailure(new CompletionException(new CompletionException(cancelled)));
+            throw new AssertionError("cancelled build retried");
+        } catch (CancellationException expected) {
+            check(expected == cancelled, "preserve original cancellation");
+        }
+        var fatal = new AssertionError("fatal");
+        try {
+            JeiOptFilterBootstrap.recoverableFailure(new CompletionException(fatal));
+            throw new AssertionError("fatal error retried");
+        } catch (AssertionError expected) {
+            check(expected == fatal, "propagate non-linkage errors");
+        }
+    }
+
+    private static void verifyInactiveProgress() {
+        JeiOptStartupProgressState.begin(200);
+        check(JeiOptStartupProgressState.blocksJeiInput(), "preparing blocks input");
+        JeiOptStartupProgressState.registerBuild(200, 4, 50);
+        JeiOptStartupProgressState.markRuntimeComplete(200);
+        check(JeiOptStartupProgressState.blocksJeiInput(), "early runtime cannot hide the progress view");
+        JeiOptStartupProgressState.markPublished(200);
+        var idle = JeiOptStartupProgressState.snapshot();
+        check(idle == JeiOptStartupProgressState.snapshot() && !idle.visible()
+            && idle.totalIngredients() == 50 && idle.completedChunks() == 4, "reuse final counters");
+        JeiOptStartupProgressState.begin(201);
+        check(JeiOptStartupProgressState.snapshot().visible(), "new generation invalidates cached view");
+        JeiOptStartupProgressState.cancel(201);
+        var cancelled = JeiOptStartupProgressState.snapshot();
+        check(cancelled == JeiOptStartupProgressState.snapshot() && cancelled.totalIngredients() == 0
+            && !JeiOptStartupProgressState.blocksJeiInput(), "cancel releases input and clears counts");
     }
 
     private static void verifyPublicationProgress() {

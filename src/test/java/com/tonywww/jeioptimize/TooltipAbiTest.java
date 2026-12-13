@@ -21,6 +21,15 @@ import java.util.zip.ZipFile;
 
 public final class TooltipAbiTest {
     public static void main(String[] arguments) throws IOException {
+        verifySelectionCleanup();
+        var flags = EarlyMixinConfig.parse(java.util.List.of(
+            "\uFEFF[other]", "enabled=false", "[general] # section", "enabled = true # comment",
+            "[async]", "enabled=false", "tooltipSearchIndex = false", "parallelVanillaRecipes = unknown",
+            "[diagnostics]", "tooltipSearchIndex=true", "tooltipSearchMetrics = true"));
+        check(Boolean.TRUE.equals(flags.get("general.enabled"))
+            && Boolean.FALSE.equals(flags.get("async.tooltipSearchIndex"))
+            && Boolean.TRUE.equals(flags.get("diagnostics.tooltipSearchMetrics"))
+            && !flags.containsKey("async.parallelVanillaRecipes"), "early flags honor section and default");
         TooltipRecipeCatalystAbiTest.verify();
         TooltipReturnCallbackAbiTest.verify();
         verifyPluginCallbackRoutingContract();
@@ -33,8 +42,17 @@ public final class TooltipAbiTest {
         verifyDirectSearchContracts();
         verifyBudgetedFilterVariantContracts();
         verifyMineColoniesContracts();
+        verifyAliManagedWait();
         verifyMineColoniesAttributeContract();
         verifyIronsSpellsContracts();
+        check(!JeiOptMixinPlugin.hasCompatibilityContract("compat.TinkersJeiPluginMixin", name -> {
+            check(name.startsWith("slimeknights.tconstruct."), "absent Tinkers must skip shared JEI and Forge checks");
+            return null;
+        }), "missing Tinkers is optional");
+        check(!JeiOptMixinPlugin.hasCompatibilityContract("compat.ThermalExpansionJeiPluginMixin", name -> {
+            check(name.startsWith("cofh.thermal.expansion."), "Thermal Core alone cannot enable Expansion checks");
+            return null;
+        }), "missing Thermal Expansion is optional");
         ClassNode grid = new ClassNode();
         check(!JeiOptMixinPlugin.hasStartupGridRefreshContract(grid), "missing grid listener");
         MethodNode listener = new MethodNode(Opcodes.ACC_PRIVATE, "lambda$new$0", "()V", null, null);
@@ -47,49 +65,49 @@ public final class TooltipAbiTest {
             "(Lmezz/jei/gui/overlay/elements/IElement;)V", false));
         check(JeiOptMixinPlugin.hasStartupGridRefreshContract(grid), "verified grid-only listener");
         ClassNode reload = new ClassNode();
-        check(!JeiOptMixinPlugin.hasTooltipReloadContract(reload), "missing reload hook");
+        check(!FilterMixinContracts.hasTooltipReloadContract(reload), "missing reload hook");
         reload.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "m_6213_",
             "(Lnet/minecraft/server/packs/resources/ResourceManager;)V", null, null));
-        check(JeiOptMixinPlugin.hasTooltipReloadContract(reload), "production Forge reload hook");
+        check(FilterMixinContracts.hasTooltipReloadContract(reload), "production Forge reload hook");
         reload.methods.get(0).name = "onResourceManagerReload";
-        check(JeiOptMixinPlugin.hasTooltipReloadContract(reload), "named reload hook");
+        check(FilterMixinContracts.hasTooltipReloadContract(reload), "named reload hook");
         reload.methods.get(0).desc = "()V";
-        check(!JeiOptMixinPlugin.hasTooltipReloadContract(reload), "reject changed reload descriptor");
-        check(JeiOptMixinPlugin.detectTooltipPrefix(new ClassNode()) == 0, "missing constructor");
+        check(!FilterMixinContracts.hasTooltipReloadContract(reload), "reject changed reload descriptor");
+        check(FilterMixinContracts.detectTooltipPrefix(new ClassNode()) == 0, "missing constructor");
         ClassNode parser = fixture('#', "getTagSearchMode");
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == 0, "tag is not tooltip");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == 0, "tag is not tooltip");
         parser = fixture('#', "getTooltipSearchMode");
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == '#', "legacy prefix");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == '#', "legacy prefix");
         parser = fixture('$', "getTooltipSearchMode");
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == '$', "modern prefix");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == '$', "modern prefix");
         parser.methods.add(fixture('#', "getTooltipSearchMode").methods.get(0));
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == 0, "ambiguous prefix");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == 0, "ambiguous prefix");
         parser = fixture(0, "getTooltipSearchMode");
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == 0, "invalid prefix");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == 0, "invalid prefix");
         parser = fixture('#', "getTooltipSearchMode");
         parser.methods.get(0).instructions.insertBefore(parser.methods.get(0).instructions.getLast(),
             new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "Parser", "addPrefix", "()V", false));
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == 0, "do not reuse prior prefix");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == 0, "do not reuse prior prefix");
         ClassNode config = new ClassNode();
-        check(!JeiOptMixinPlugin.hasTooltipSettingsContract(config), "missing advanced setting");
+        check(!FilterMixinContracts.hasTooltipSettingsContract(config), "missing advanced setting");
         config.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "searchAdvancedTooltips",
             "()Lnet/mezzdev/config/api/value/IConfigValue;", null, null));
-        check(JeiOptMixinPlugin.hasTooltipSettingsContract(config), "MezzConfig setting");
-        check(!JeiOptMixinPlugin.hasTooltipLowMemoryContract(config), "advanced is not low-memory");
+        check(FilterMixinContracts.hasTooltipSettingsContract(config), "MezzConfig setting");
+        check(!FilterMixinContracts.hasTooltipLowMemoryContract(config), "advanced is not low-memory");
         config.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "lowMemorySlowSearchEnabled",
             "()Lnet/mezzdev/config/api/value/IConfigValue;", null, null));
-        check(JeiOptMixinPlugin.hasTooltipLowMemoryContract(config), "MezzConfig low-memory protection");
+        check(FilterMixinContracts.hasTooltipLowMemoryContract(config), "MezzConfig low-memory protection");
         ClassNode jeiValueConfig = new ClassNode();
         jeiValueConfig.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "lowMemorySlowSearchEnabled",
             "()Lmezz/jei/api/runtime/config/IJeiConfigValue;", null, null));
-        check(JeiOptMixinPlugin.hasTooltipLowMemoryContract(jeiValueConfig), "JEI config-value low-memory protection");
+        check(FilterMixinContracts.hasTooltipLowMemoryContract(jeiValueConfig), "JEI config-value low-memory protection");
         jeiValueConfig.methods.get(0).desc = "()Ljava/lang/Object;";
-        check(!JeiOptMixinPlugin.hasTooltipLowMemoryContract(jeiValueConfig), "unknown low-memory value type rejected");
+        check(!FilterMixinContracts.hasTooltipLowMemoryContract(jeiValueConfig), "unknown low-memory value type rejected");
         parser = configValueFixture("tooltipSearchMode");
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == '$', "MezzConfig tooltip prefix");
-        check(JeiOptMixinPlugin.detectTooltipPrefix(configValueFixture("tagSearchMode")) == 0, "config value is not enough");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == '$', "MezzConfig tooltip prefix");
+        check(FilterMixinContracts.detectTooltipPrefix(configValueFixture("tagSearchMode")) == 0, "config value is not enough");
         parser.methods.add(configValueFixture("tooltipSearchMode").methods.get(0));
-        check(JeiOptMixinPlugin.detectTooltipPrefix(parser) == 0, "ambiguous MezzConfig prefix");
+        check(FilterMixinContracts.detectTooltipPrefix(parser) == 0, "ambiguous MezzConfig prefix");
 
         for (String argument : arguments) {
             if (verifyCompatibilityArchive(argument)) {
@@ -98,6 +116,7 @@ public final class TooltipAbiTest {
             try (ZipFile archive = new ZipFile(argument)) {
                 TooltipRecipeCatalystAbiTest.verifyArchive(archive);
                 verifyRepresentativeRecipeContracts(archive, argument);
+                verifyLegacyLayoutTicks(archive, argument);
                 TooltipReturnCallbackAbiTest.verifyArchive(archive);
                 var callerEntry = archive.getEntry("mezz/jei/library/load/PluginCaller.class");
                 if (callerEntry != null) {
@@ -106,6 +125,8 @@ public final class TooltipAbiTest {
                         new ClassReader(source).accept(caller, 0);
                         check(JeiOptMixinPlugin.hasPluginCallbackRoutingContract(caller),
                             "released callback argument routing " + argument);
+                        check(JeiOptMixinPlugin.hasPluginTimerEndContract(caller),
+                            "released plugin timer boundary " + argument);
                     }
                 }
                 var searchEntry = archive.getEntry("mezz/jei/gui/search/ElementSearch.class");
@@ -113,9 +134,9 @@ public final class TooltipAbiTest {
                     try (InputStream source = archive.getInputStream(searchEntry)) {
                         ClassNode search = new ClassNode();
                         new ClassReader(source).accept(search, 0);
-                        boolean supported = JeiOptMixinPlugin.hasNativeSearchBuilderContract(search);
-                        boolean collectionBuilder = JeiOptMixinPlugin.hasNativeSearchCollectionBuilderContract(search);
-                        boolean searchableBuilder = JeiOptMixinPlugin.hasNativeSearchableBuilderContract(search);
+                        boolean supported = FilterMixinContracts.hasNativeSearchBuilderContract(search);
+                        boolean collectionBuilder = FilterMixinContracts.hasNativeSearchCollectionBuilderContract(search);
+                        boolean searchableBuilder = FilterMixinContracts.hasNativeSearchableBuilderContract(search);
                         check(!(collectionBuilder && searchableBuilder) && !(supported && collectionBuilder),
                             "one native builder variant per ElementSearch " + argument);
                         String variant = filterVariant(argument);
@@ -129,7 +150,7 @@ public final class TooltipAbiTest {
                             var ctor = search.methods.stream().filter(method -> method.name.equals("<init>")).findFirst().orElseThrow();
                             String original = ctor.desc;
                             ctor.desc = "()V";
-                            check(!JeiOptMixinPlugin.hasNativeSearchCollectionBuilderContract(search), "changed builder constructor rejected");
+                            check(!FilterMixinContracts.hasNativeSearchCollectionBuilderContract(search), "changed builder constructor rejected");
                             ctor.desc = original;
                         }
                         if (argument.contains("15.70.") || argument.contains("15.71.") || argument.contains("19.64.")
@@ -137,7 +158,7 @@ public final class TooltipAbiTest {
                             check(searchableBuilder && !collectionBuilder, "createSearchable-built storages " + argument);
                             var helper = search.methods.stream().filter(method -> method.name.equals("createSearchable")).findFirst().orElseThrow();
                             helper.access &= ~Opcodes.ACC_STATIC;
-                            check(!JeiOptMixinPlugin.hasNativeSearchableBuilderContract(search), "instance createSearchable rejected");
+                            check(!FilterMixinContracts.hasNativeSearchableBuilderContract(search), "instance createSearchable rejected");
                             helper.access |= Opcodes.ACC_STATIC;
                         }
                         boolean hasTargetConstructor = search.methods.stream().anyMatch(method -> method.name.equals("<init>")
@@ -168,11 +189,12 @@ public final class TooltipAbiTest {
                 try (InputStream source = archive.getInputStream(archive.getEntry("mezz/jei/gui/ingredients/IngredientFilter.class"))) {
                     ClassNode filter = new ClassNode();
                     new ClassReader(source).accept(filter, 0);
-                    boolean supported = JeiOptMixinPlugin.hasModernIngredientFilterConstructorContract(filter);
-                    boolean factoryFilter = JeiOptMixinPlugin.hasIngredientFilterFactoryContract(filter);
-                    boolean incrementalFilter = JeiOptMixinPlugin.hasIngredientFilterIncrementalContract(filter);
+                    boolean supported = FilterMixinContracts.hasModernIngredientFilterConstructorContract(filter);
+                    boolean factoryFilter = FilterMixinContracts.hasIngredientFilterFactoryContract(filter);
+                    boolean incrementalFilter = FilterMixinContracts.hasIngredientFilterIncrementalContract(filter);
                     verifiedFilterConstructor = supported || factoryFilter || incrementalFilter;
                     String variant = filterVariant(argument);
+                    verifySearchWrites(archive, filter, variant, argument);
                     if (variant != null) {
                         check(factoryFilter == variant.equals("factory"), "factory filter variant " + argument);
                         check(incrementalFilter == variant.equals("incremental"), "incremental filter variant " + argument);
@@ -182,8 +204,8 @@ public final class TooltipAbiTest {
                         var field = filter.fields.stream().filter(candidate -> candidate.name.equals("elementSearch")).findFirst().orElseThrow();
                         String original = field.desc;
                         field.desc = "Ljava/lang/Object;";
-                        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(filter)
-                            && !JeiOptMixinPlugin.hasIngredientFilterIncrementalContract(filter), "changed shadow field rejected " + argument);
+                        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(filter)
+                            && !FilterMixinContracts.hasIngredientFilterIncrementalContract(filter), "changed shadow field rejected " + argument);
                         field.desc = original;
                     }
                     if (argument.contains("19.56.") || argument.contains("19.57.")) {
@@ -191,7 +213,10 @@ public final class TooltipAbiTest {
                     }
                     System.out.println("Ingredient filter constructor ABI: " + Path.of(argument).getFileName() + " supported=" + supported
                         + " factory=" + factoryFilter + " incremental=" + incrementalFilter);
-                    boolean directFilter = JeiOptMixinPlugin.hasDirectSearchFilterContract(filter);
+                    boolean directFilter = FilterMixinContracts.hasDirectSearchFilterContract(filter);
+                    if (argument.contains("15.74.0.228") || argument.contains("19.70.0.468") || argument.contains("29.43.0.107")) {
+                        check(FilterMixinContracts.hasDeferredVisibilityContract(filter), "discarded constructor visibility " + argument);
+                    }
                     check(!directFilter || (!supported && !factoryFilter && !incrementalFilter),
                         "direct ElementSearch filter variant is exclusive " + argument);
                     var directSearchEntry = archive.getEntry("mezz/jei/gui/search/ElementSearch.class");
@@ -205,7 +230,7 @@ public final class TooltipAbiTest {
                             new ClassReader(searchSource).accept(search, 0);
                             new ClassReader(searchableSource).accept(searchable, 0);
                         }
-                        directSearch = directFilter && JeiOptMixinPlugin.hasDirectSearchStorageContract(search, searchable);
+                        directSearch = directFilter && FilterMixinContracts.hasDirectSearchStorageContract(search, searchable);
                     }
                     if ("direct".equals(variant)) {
                         check(directSearch, "Lucene-based JEI enables the direct ElementSearch budgeted filter " + argument);
@@ -235,7 +260,9 @@ public final class TooltipAbiTest {
                         new ClassReader(source).accept(realGrid, 0);
                         boolean supported = JeiOptMixinPlugin.hasStartupGridRefreshContract(realGrid);
                         boolean legacySupported = JeiOptMixinPlugin.hasLegacyStartupGridRefreshContract(realGrid);
-                        if (argument.contains("15.20.") || argument.contains("19.27.")) {
+                        if (argument.contains("15.20.0.111")) {
+                            check(!legacySupported && !supported, "skip early listener without isActive " + argument);
+                        } else if (argument.contains("15.20.") || argument.contains("19.27.")) {
                             check(legacySupported && !supported, "legacy listener batching matches its own ABI " + argument);
                         }
                         if (argument.contains("15.59.0.212")) {
@@ -248,7 +275,7 @@ public final class TooltipAbiTest {
                 try (InputStream source = archive.getInputStream(archive.getEntry("mezz/jei/common/config/IClientConfig.class"))) {
                     ClassNode realClientConfig = new ClassNode();
                     new ClassReader(source).accept(realClientConfig, 0);
-                    if (!JeiOptMixinPlugin.hasTooltipLowMemoryContract(realClientConfig)) {
+                    if (!FilterMixinContracts.hasTooltipLowMemoryContract(realClientConfig)) {
                         // JEI 15.74 removed this setting along with the verified filter ABI.
                         // Keep testing that fallback instead of requiring every release to expose it.
                         check(!verifiedFilterConstructor, "missing low-memory setting retains native filter construction");
@@ -258,7 +285,7 @@ public final class TooltipAbiTest {
                 try (InputStream source = archive.getInputStream(archive.getEntry("mezz/jei/common/config/IIngredientFilterConfig.class"))) {
                     ClassNode realConfig = new ClassNode();
                     new ClassReader(source).accept(realConfig, 0);
-                    if (!JeiOptMixinPlugin.hasTooltipSettingsContract(realConfig)) {
+                    if (!FilterMixinContracts.hasTooltipSettingsContract(realConfig)) {
                         // JEI 19.38-19.54 expose this setting through their own config value type, which the
                         // tooltip index does not read; the budgeted filter does not need it.
                         check(realConfig.methods.stream().anyMatch(method -> method.name.equals("searchAdvancedTooltips")
@@ -274,7 +301,7 @@ public final class TooltipAbiTest {
                     var release = java.util.regex.Pattern.compile("jei-1\\.20\\.1-[a-z]+-15\\.(\\d+)\\.")
                         .matcher(Path.of(argument).getFileName().toString());
                     char expected = release.find() && Integer.parseInt(release.group(1)) < 48 ? '#' : '$';
-                    char prefix = JeiOptMixinPlugin.detectTooltipPrefix(realParser);
+                    char prefix = FilterMixinContracts.detectTooltipPrefix(realParser);
                     if (prefix == 0) {
                         // Only the tooltip index needs the prefix; a release whose filter shape is verified
                         // keeps the budgeted native build without it.
@@ -289,11 +316,62 @@ public final class TooltipAbiTest {
                 try (InputStream source = archive.getInputStream(archive.getEntry("mezz/jei/gui/startup/ResourceReloadHandler.class"))) {
                     ClassNode realReload = new ClassNode();
                     new ClassReader(source).accept(realReload, 0);
-                    check(JeiOptMixinPlugin.hasTooltipReloadContract(realReload), "released reload " + Path.of(argument).getFileName());
+                    check(FilterMixinContracts.hasTooltipReloadContract(realReload), "released reload " + Path.of(argument).getFileName());
                 }
             }
         }
         System.out.println("TooltipAbiTest passed");
+    }
+
+    private static void verifySearchWrites(ZipFile archive, ClassNode filter, String variant, String argument) throws IOException {
+        ClassNode search = readOptionalClass(archive, "mezz/jei/gui/search/IElementSearch.class");
+        boolean legacy = "legacy".equals(variant);
+        boolean supported = FilterMixinContracts.hasSearchWriteContract(search, legacy);
+        if (argument.contains("15.20.0.111")) {
+            check(!supported && !FilterMixinContracts.hasSearchWriteContract(search, false),
+                "single-argument search insertion must retain JEI's native filter");
+        } else if (variant != null) {
+            check(supported, "released search writer " + argument);
+        }
+        if (legacy) {
+            var plugin = new JeiOptMixinPlugin();
+            var targets = targetCache(plugin);
+            String name = "mezz.jei.gui.ingredients.IngredientFilter";
+            targets.put(name, filter);
+            targets.put("mezz.jei.gui.search.IElementSearch", search);
+            String mixin = MixinRequirements.MIXIN_PACKAGE + "IngredientFilterMixin";
+            check(plugin.shouldApplyMixin(name, mixin) == supported, "actual legacy filter selection " + argument);
+            search.methods.removeIf(method -> method.name.equals("addAll"));
+            check(!plugin.shouldApplyMixin(name, mixin), "legacy synchronous path also requires bulk insertion");
+        }
+        search.methods.removeIf(method -> method.name.equals("add"));
+        check(!FilterMixinContracts.hasSearchWriteContract(search, false), "removed search insertion rejected");
+    }
+
+    private static void verifyLegacyLayoutTicks(ZipFile archive, String argument) throws IOException {
+        String root = "mezz/jei/gui/recipes/";
+        ClassNode logic = readOptionalClass(archive, root + "RecipeGuiLogic.class");
+        if (logic == null || !MixinRequirements.REQUIREMENTS.get(MixinRequirements.LEGACY_RECIPE_LAYOUT_MIXIN)
+            .isPresentIn(logic)) {
+            check(!argument.contains("15.20."), "expected legacy layout entry point " + argument);
+            return;
+        }
+        ClassNode screen = readOptionalClass(archive, root + "RecipesGui.class");
+        ClassNode layouts = readOptionalClass(archive, root + "RecipeGuiLayouts.class");
+        check(JeiOptMixinPlugin.hasLegacyLayoutTickContract(screen, layouts), "legacy visible page ticks " + argument);
+        for (MethodNode method : screen.methods) {
+            for (var instruction : method.instructions) {
+                if (instruction instanceof MethodInsnNode call && call.owner.equals(layouts.name)
+                    && call.name.equals("tick")) {
+                    call.name = "removed";
+                    check(!JeiOptMixinPlugin.hasLegacyLayoutTickContract(screen, layouts),
+                        "require both page and screen updates " + argument);
+                    call.name = "tick";
+                }
+            }
+        }
+        layouts.methods.removeIf(method -> method.name.equals("tick"));
+        check(!JeiOptMixinPlugin.hasLegacyLayoutTickContract(screen, layouts), "require layout update " + argument);
     }
 
     private static void verifyRecipeBookmarkIconContract() {
@@ -357,6 +435,14 @@ public final class TooltipAbiTest {
         callback.instructions.add(new InsnNode(Opcodes.RETURN));
         check(JeiOptMixinPlugin.hasPluginCallbackRoutingContract(caller),
             "an EMI Redirect must not disable callback argument routing");
+        check(!JeiOptMixinPlugin.hasPluginTimerEndContract(caller), "missing timer keeps the in-callback wait");
+        String timer = "mezz/jei/library/load/PluginCallerTimer";
+        callback.instructions.insertBefore(callback.instructions.getLast(),
+            new MethodInsnNode(Opcodes.INVOKEVIRTUAL, timer, "end", "()V", false));
+        check(JeiOptMixinPlugin.hasPluginTimerEndContract(caller), "one timer boundary after a redirected callback");
+        callback.instructions.insertBefore(callback.instructions.getLast(),
+            new MethodInsnNode(Opcodes.INVOKEVIRTUAL, timer, "end", "()V", false));
+        check(!JeiOptMixinPlugin.hasPluginTimerEndContract(caller), "ambiguous timer keeps the in-callback wait");
         callback.access = Opcodes.ACC_PUBLIC;
         check(!JeiOptMixinPlugin.hasPluginCallbackRoutingContract(caller), "instance callback rejected");
         callback.access |= Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT;
@@ -384,6 +470,17 @@ public final class TooltipAbiTest {
                 "wrap the sole Consumer argument");
             var at = (org.objectweb.asm.tree.AnnotationNode) modifier.values.get(modifier.values.indexOf("at") + 1);
             check("HEAD".equals(at.values.get(at.values.indexOf("value") + 1)), "wrap before plugin filtering");
+            var wait = mixin.methods.stream().filter(method -> method.name.equals("jeiOptimize$awaitFilterAfterTimer"))
+                .findFirst().orElseThrow();
+            var inject = wait.visibleAnnotations.stream().filter(annotation -> annotation.desc.equals(
+                "Lorg/spongepowered/asm/mixin/injection/Inject;")).findFirst().orElseThrow();
+            var points = (java.util.List<?>) inject.values.get(inject.values.indexOf("at") + 1);
+            var end = (org.objectweb.asm.tree.AnnotationNode) points.get(0);
+            check(("L" + timer + ";end()V").equals(end.values.get(end.values.indexOf("target") + 1))
+                && "AFTER".equals(((String[]) end.values.get(end.values.indexOf("shift") + 1))[1]),
+                "index wait must follow timer.end()");
+            check(Integer.valueOf(0).equals(inject.values.get(inject.values.indexOf("require") + 1)),
+                "missing timer must not prevent plugin routing");
             check(mixin.methods.stream().filter(method -> method.visibleAnnotations != null)
                 .flatMap(method -> method.visibleAnnotations.stream()).noneMatch(annotation -> annotation.desc.equals(
                     "Lorg/spongepowered/asm/mixin/injection/Redirect;")), "do not compete with EMI's Redirect");
@@ -392,22 +489,22 @@ public final class TooltipAbiTest {
 
     private static void verifyNativeSearchBuilderContract() throws IOException {
         String constructor = "(Lmezz/jei/gui/search/ElementPrefixParser;)V";
-        check(!JeiOptMixinPlugin.hasNativeSearchBuilderContract(null), "missing native search class rejected");
+        check(!FilterMixinContracts.hasNativeSearchBuilderContract(null), "missing native search class rejected");
         ClassNode search = new ClassNode();
         MethodNode oldConstructor = new MethodNode(Opcodes.ACC_PUBLIC, "<init>", constructor, null, null);
         search.methods.add(oldConstructor);
-        check(!JeiOptMixinPlugin.hasNativeSearchBuilderContract(search), "constructor without builder rejected");
+        check(!FilterMixinContracts.hasNativeSearchBuilderContract(search), "constructor without builder rejected");
         MethodNode newConstructor = new MethodNode(Opcodes.ACC_PUBLIC, "<init>",
             "(Lmezz/jei/gui/search/ElementPrefixParser;Ljava/util/Collection;Lmezz/jei/api/runtime/IIngredientManager;)V", null, null);
         search.methods.add(newConstructor);
         newConstructor.instructions.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE,
             "mezz/jei/api/search/ISearchStorageBuilder", "build", "()Lmezz/jei/api/search/ISearchStorage;", true));
-        check(!JeiOptMixinPlugin.hasNativeSearchBuilderContract(search), "builder in different constructor rejected (issue #10)");
+        check(!FilterMixinContracts.hasNativeSearchBuilderContract(search), "builder in different constructor rejected (issue #10)");
         oldConstructor.instructions.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE,
             "mezz/jei/api/search/ISearchStorageBuilder", "build", "()Lmezz/jei/api/search/ISearchStorage;", true));
-        check(JeiOptMixinPlugin.hasNativeSearchBuilderContract(search), "builder in exact injection constructor accepted");
+        check(FilterMixinContracts.hasNativeSearchBuilderContract(search), "builder in exact injection constructor accepted");
         search.methods.remove(oldConstructor);
-        check(!JeiOptMixinPlugin.hasNativeSearchBuilderContract(search), "new constructor alone rejected");
+        check(!FilterMixinContracts.hasNativeSearchBuilderContract(search), "new constructor alone rejected");
 
         try (InputStream source = TooltipAbiTest.class.getResourceAsStream("/com/tonywww/jeioptimize/mixin/JeiNativeSearchBuilderMixin.class")) {
             check(source != null, "native search builder mixin exists");
@@ -425,12 +522,12 @@ public final class TooltipAbiTest {
     }
 
     private static void verifyModernIngredientFilterConstructorContract() throws IOException {
-        check(!JeiOptMixinPlugin.hasModernIngredientFilterConstructorContract(null), "missing filter class rejected");
+        check(!FilterMixinContracts.hasModernIngredientFilterConstructorContract(null), "missing filter class rejected");
         ClassNode filter = new ClassNode();
         filter.methods.add(new MethodNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "createElementSearch",
             "(Lmezz/jei/common/config/IClientConfig;Lmezz/jei/gui/search/ElementPrefixParser;Ljava/util/List;"
                 + "Lmezz/jei/api/runtime/IIngredientManager;)Lmezz/jei/gui/search/IElementSearch;", null, null));
-        check(!JeiOptMixinPlugin.hasModernIngredientFilterConstructorContract(filter), "factory alone cannot validate a constructor injection");
+        check(!FilterMixinContracts.hasModernIngredientFilterConstructorContract(filter), "factory alone cannot validate a constructor injection");
         try (InputStream source = TooltipAbiTest.class.getResourceAsStream("/com/tonywww/jeioptimize/mixin/IngredientFilterModernMixin.class")) {
             check(source != null, "modern ingredient filter mixin exists");
             ClassNode mixin = new ClassNode();
@@ -450,9 +547,9 @@ public final class TooltipAbiTest {
                     ClassNode target = new ClassNode();
                     MethodNode constructor = new MethodNode(Opcodes.ACC_PUBLIC, "<init>", selector.substring(6), null, null);
                     target.methods.add(constructor);
-                    check(JeiOptMixinPlugin.hasModernIngredientFilterConstructorContract(target), "compiled filter injector matches its gate");
+                    check(FilterMixinContracts.hasModernIngredientFilterConstructorContract(target), "compiled filter injector matches its gate");
                     constructor.desc = "(Ljava/lang/Object;)V";
-                    check(!JeiOptMixinPlugin.hasModernIngredientFilterConstructorContract(target), "changed filter constructor rejected");
+                    check(!FilterMixinContracts.hasModernIngredientFilterConstructorContract(target), "changed filter constructor rejected");
                     handlers++;
                 }
             }
@@ -585,6 +682,28 @@ public final class TooltipAbiTest {
             "unknown plugin shape falls back to the ABI check");
     }
 
+    private static void verifyAliManagedWait() {
+        String target = "com.yanny.ali.compatibility.common.GenericUtils";
+        String mixin = "com.tonywww.jeioptimize.mixin.compat.AliGenericUtilsMixin";
+        var plugin = new JeiOptMixinPlugin();
+        var cache = targetCache(plugin);
+        cache.put(target, null);
+        check(!plugin.shouldApplyMixin(target, mixin), "do not ask Mixin to resolve missing ALI");
+        var utils = new ClassNode();
+        cache.put(target, utils);
+        var method = new MethodNode(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "register",
+            "(Ljava/lang/Object;Ljava/util/function/BiConsumer;)V", null, null);
+        utils.methods.add(method);
+        var wait = new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/util/concurrent/CompletableFuture", "get",
+            "()Ljava/lang/Object;", false);
+        method.instructions.add(wait);
+        check(!plugin.shouldApplyMixin(target, mixin), "no redirect for untimed waits");
+        wait.desc = "(JLjava/util/concurrent/TimeUnit;)Ljava/lang/Object;";
+        check(plugin.shouldApplyMixin(target, mixin), "preserve ALI timed registration wait");
+        method.access &= ~Opcodes.ACC_STATIC;
+        check(!plugin.shouldApplyMixin(target, mixin), "only static registration is supported");
+    }
+
     private static void verifyMineColoniesAttributeContract() {
         check(!JeiOptMixinPlugin.hasMineColoniesAttributeContract(null), "missing attribute helper rejected");
         ClassNode target = new ClassNode();
@@ -707,14 +826,23 @@ public final class TooltipAbiTest {
         MethodNode add = member(targets, analyzer, "tryAddingToolWithLevel", "(Ljava/util/Map;Lcom/minecolonies/api/equipment/registry/EquipmentTypeEntry;" + stack + ")V");
         add.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, equipment.replace('.', '/'), "getMiningLevel", "(" + stack + ")I", false));
         member(targets, equipment, "checkIsEquipment", "(" + stack + ")Z");
-        member(targets, equipment, "getMiningLevel", "(" + stack + ")I");
+        MethodNode level = member(targets, equipment, "getMiningLevel", "(" + stack + ")I");
         assertMineColonies(targets, true, false, "without optional Tweaks");
+        level.instructions.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE, "java/util/function/BiPredicate",
+            "test", "(Ljava/lang/Object;Ljava/lang/Object;)Z", true));
+        assertToolMixins(targets, false, false, "direct predicate never checks the same equipment twice");
+        level.instructions.clear();
+        level.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, equipment.replace('.', '/'),
+            "checkIsEquipment", "(" + stack + ")Z", false));
+        assertToolMixins(targets, true, true, "verified mining level recheck");
+        level.instructions.clear();
         member(targets, extension, "isCustomTool", "(" + stack + ")Z");
         member(targets, extension, "getTagLevel", "(" + stack + ")I");
         member(targets, extension, "getCustomLevel", "(" + stack + ")I");
         assertMineColonies(targets, true, false, "partial Tweaks rejected independently");
         MethodNode blacklist = member(targets, tags, "isInBlacklist", "(" + stack + "Lnet/minecraft/resources/ResourceLocation;)Z");
         assertMineColonies(targets, true, true, "complete Tweaks");
+        assertToolMixins(targets, true, false, "Tweaks needs its scope even without an equipment recheck");
         blacklist.desc = "()Z";
         assertMineColonies(targets, true, false, "changed Tweaks descriptor");
         targets.remove(equipment);
@@ -723,6 +851,18 @@ public final class TooltipAbiTest {
         member(targets, equipment, "getMiningLevel", "(" + stack + ")I");
         find.instructions.clear();
         assertMineColonies(targets, false, false, "changed core call graph");
+    }
+
+    private static void assertToolMixins(Map<String, ClassNode> targets, boolean scope, boolean cache, String reason) {
+        var plugin = new JeiOptMixinPlugin();
+        var nodes = targetCache(plugin);
+        nodes.putAll(targets);
+        nodes.putIfAbsent(MixinRequirements.MINECOLONIES_TWEAKS_EXTENSION_CLASS, null);
+        nodes.putIfAbsent(MixinRequirements.MINECOLONIES_TWEAKS_TAGS_CLASS, null);
+        check(plugin.shouldApplyMixin(MixinRequirements.MINECOLONIES_JEI_PLUGIN_CLASS,
+            MixinRequirements.MINECOLONIES_JEI_PLUGIN_MIXIN) == scope, reason + " (scope)");
+        check(plugin.shouldApplyMixin(MixinRequirements.MINECOLONIES_EQUIPMENT_TYPE_CLASS,
+            MixinRequirements.MINECOLONIES_EQUIPMENT_TYPE_MIXIN) == cache, reason + " (cache)");
     }
 
     private static void assertMineColonies(Map<String, ClassNode> targets, boolean core, boolean tweaks, String message) {
@@ -831,63 +971,105 @@ public final class TooltipAbiTest {
             mixins = new String(source.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }
         java.util.Set<String> factory = new java.util.HashSet<>();
-        JeiOptMixinPlugin.FACTORY_FILTER_CONSTRUCTORS.forEach(descriptor -> factory.add("<init>" + descriptor));
+        FilterMixinContracts.FACTORY_FILTER_CONSTRUCTORS.forEach(descriptor -> factory.add("<init>" + descriptor));
         java.util.Set<String> incremental = new java.util.HashSet<>();
-        JeiOptMixinPlugin.INCREMENTAL_FILTER_CONSTRUCTORS.forEach(descriptor -> incremental.add("<init>" + descriptor));
-        verifyInjectorSelectors(mixins, "IngredientFilterFactoryMixin", factory, 2);
+        FilterMixinContracts.INCREMENTAL_FILTER_CONSTRUCTORS.forEach(descriptor -> incremental.add("<init>" + descriptor));
+        verifyInjectorSelectors(mixins, "IngredientFilterFactoryMixin", factory, 3);
+        verifyInjectorSelectors(mixins, "IngredientFilterDirectSearchMixin",
+            java.util.Set.of("<init>" + DIRECT_FILTER_CONSTRUCTOR), 3);
+        verifyConstructorVisibility();
         verifyInjectorSelectors(mixins, "IngredientFilterIncrementalMixin", incremental, 2);
         verifyInjectorSelectors(mixins, "JeiNativeSearchCollectionBuilderMixin",
-            java.util.Set.of("<init>" + JeiOptMixinPlugin.DIRECT_SEARCH_CONSTRUCTOR), 1);
+            java.util.Set.of("<init>" + FilterMixinContracts.DIRECT_SEARCH_CONSTRUCTOR), 1);
         verifyInjectorSelectors(mixins, "JeiNativeSearchableBuilderMixin",
-            java.util.Set.of("createSearchable" + JeiOptMixinPlugin.SEARCHABLE_FACTORY_DESCRIPTOR), 1);
+            java.util.Set.of("createSearchable" + FilterMixinContracts.SEARCHABLE_FACTORY_DESCRIPTOR), 1);
 
-        check(JeiOptMixinPlugin.hasIngredientFilterFactoryContract(factoryFilterFixture()), "factory filter fixture");
-        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(null), "missing factory filter");
+        check(FilterMixinContracts.hasIngredientFilterFactoryContract(factoryFilterFixture()), "factory filter fixture");
+        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(null), "missing factory filter");
         ClassNode filter = factoryFilterFixture();
         filter.methods.removeIf(method -> method.name.equals("updateHiddenState"));
-        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(filter), "factory filter needs JEI's hidden-state rule");
+        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(filter), "factory filter needs JEI's hidden-state rule");
         filter = factoryFilterFixture();
         filterConstructor(filter).instructions.add(factoryCall());
-        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(filter), "second factory call rejected");
+        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(filter), "second factory call rejected");
         filter = factoryFilterFixture();
         filterConstructor(filter).desc = "(Ljava/lang/Object;)V";
-        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(filter), "unverified factory constructor rejected");
+        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(filter), "unverified factory constructor rejected");
         filter = factoryFilterFixture();
         filter.methods.stream().filter(method -> method.name.equals("createElementSearch")).findFirst().orElseThrow()
             .access &= ~Opcodes.ACC_STATIC;
-        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(filter), "instance factory cannot back a static invoker");
+        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(filter), "instance factory cannot back a static invoker");
         filter = factoryFilterFixture();
         filter.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "<init>",
-            JeiOptMixinPlugin.INCREMENTAL_FILTER_CONSTRUCTORS.iterator().next(), null, null));
-        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(filter), "ambiguous filter constructors rejected");
-        check(!JeiOptMixinPlugin.hasIngredientFilterIncrementalContract(factoryFilterFixture()), "factory is not incremental");
+            FilterMixinContracts.INCREMENTAL_FILTER_CONSTRUCTORS.iterator().next(), null, null));
+        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(filter), "ambiguous filter constructors rejected");
+        check(!FilterMixinContracts.hasIngredientFilterIncrementalContract(factoryFilterFixture()), "factory is not incremental");
 
-        check(JeiOptMixinPlugin.hasIngredientFilterIncrementalContract(incrementalFilterFixture()), "incremental filter fixture");
+        check(FilterMixinContracts.hasIngredientFilterIncrementalContract(incrementalFilterFixture()), "incremental filter fixture");
         filter = incrementalFilterFixture();
         filterConstructor(filter).instructions.add(addIngredientCall());
-        check(!JeiOptMixinPlugin.hasIngredientFilterIncrementalContract(filter), "second add call rejected");
+        check(!FilterMixinContracts.hasIngredientFilterIncrementalContract(filter), "second add call rejected");
         filter = incrementalFilterFixture();
         filter.fields.removeIf(field -> field.name.equals("ingredientManager"));
-        check(!JeiOptMixinPlugin.hasIngredientFilterIncrementalContract(filter), "incremental filter needs its manager field");
+        check(!FilterMixinContracts.hasIngredientFilterIncrementalContract(filter), "incremental filter needs its manager field");
         filter = incrementalFilterFixture();
         filterConstructor(filter).instructions.add(factoryCall());
-        check(!JeiOptMixinPlugin.hasIngredientFilterIncrementalContract(filter), "bulk factory call is not incremental");
-        check(!JeiOptMixinPlugin.hasIngredientFilterFactoryContract(incrementalFilterFixture()), "incremental is not factory");
+        check(!FilterMixinContracts.hasIngredientFilterIncrementalContract(filter), "bulk factory call is not incremental");
+        check(!FilterMixinContracts.hasIngredientFilterFactoryContract(incrementalFilterFixture()), "incremental is not factory");
 
         ClassNode search = new ClassNode();
         MethodNode helper = new MethodNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "createSearchable",
-            JeiOptMixinPlugin.SEARCHABLE_FACTORY_DESCRIPTOR, null, null);
+            FilterMixinContracts.SEARCHABLE_FACTORY_DESCRIPTOR, null, null);
         search.methods.add(helper);
-        check(!JeiOptMixinPlugin.hasNativeSearchableBuilderContract(search), "helper without builder rejected");
+        check(!FilterMixinContracts.hasNativeSearchableBuilderContract(search), "helper without builder rejected");
         helper.instructions.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE,
             "mezz/jei/api/search/ISearchStorageBuilder", "build", "()Lmezz/jei/api/search/ISearchStorage;", true));
-        check(JeiOptMixinPlugin.hasNativeSearchableBuilderContract(search), "createSearchable builder accepted");
-        check(!JeiOptMixinPlugin.hasNativeSearchCollectionBuilderContract(search), "helper is not the constructor variant");
+        check(FilterMixinContracts.hasNativeSearchableBuilderContract(search), "createSearchable builder accepted");
+        check(!FilterMixinContracts.hasNativeSearchCollectionBuilderContract(search), "helper is not the constructor variant");
         helper.desc = "(Ljava/util/Collection;)Lmezz/jei/common/search/PrefixedSearchable;";
-        check(!JeiOptMixinPlugin.hasNativeSearchableBuilderContract(search), "changed helper descriptor rejected");
+        check(!FilterMixinContracts.hasNativeSearchableBuilderContract(search), "changed helper descriptor rejected");
     }
 
     /** The compiled injectors must name exactly the constructors and methods their gate verifies. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, ClassNode> targetCache(JeiOptMixinPlugin plugin) {
+        try {
+            var field = JeiOptMixinPlugin.class.getDeclaredField("targetCache");
+            field.setAccessible(true);
+            return (Map<String, ClassNode>) field.get(plugin);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError(error);
+        }
+    }
+
+    private static void verifySelectionCleanup() {
+        var plugin = new JeiOptMixinPlugin();
+        var cache = targetCache(plugin);
+        cache.put("test", new ClassNode());
+        cache.put("absent", null);
+        plugin.acceptTargets(java.util.Set.of("test"), java.util.Set.of());
+        check(cache.isEmpty(), "Mixin selection releases parsed ASM classes and negative lookups");
+    }
+
+    private static void verifyConstructorVisibility() {
+        ClassNode filter = factoryFilterFixture();
+        filter.name = "mezz/jei/gui/ingredients/IngredientFilter";
+        var constructor = filter.methods.stream().filter(m -> m.name.equals("<init>")).findFirst().orElseThrow();
+        check(!FilterMixinContracts.hasDeferredVisibilityContract(filter), "no visibility loop");
+        var call = new MethodInsnNode(Opcodes.INVOKEVIRTUAL, filter.name, "updateHiddenState",
+            "(Lmezz/jei/gui/ingredients/IListElement;)Z", false);
+        constructor.instructions.add(call);
+        var discard = new org.objectweb.asm.tree.InsnNode(Opcodes.POP);
+        constructor.instructions.add(discard);
+        check(FilterMixinContracts.hasDeferredVisibilityContract(filter), "unused constructor visibility result");
+        constructor.instructions.set(discard, new org.objectweb.asm.tree.InsnNode(Opcodes.IRETURN));
+        check(!FilterMixinContracts.hasDeferredVisibilityContract(filter), "preserve consumed visibility result");
+        constructor.instructions.remove(call);
+        constructor.instructions.insert(new org.objectweb.asm.tree.InsnNode(Opcodes.POP));
+        constructor.instructions.insert(call);
+        check(!FilterMixinContracts.hasDeferredVisibilityContract(filter), "visibility before factory cannot be deferred");
+    }
+
     private static void verifyInjectorSelectors(String mixins, String mixinName, java.util.Set<String> expected,
         int expectedHandlers) throws IOException {
         try (InputStream source = TooltipAbiTest.class.getResourceAsStream("/com/tonywww/jeioptimize/mixin/" + mixinName + ".class")) {
@@ -927,7 +1109,7 @@ public final class TooltipAbiTest {
             "(Lmezz/jei/common/config/IClientConfig;Lmezz/jei/gui/search/ElementPrefixParser;Ljava/util/List;"
                 + "Lmezz/jei/api/runtime/IIngredientManager;)Lmezz/jei/gui/search/IElementSearch;", null, null));
         MethodNode constructor = new MethodNode(Opcodes.ACC_PUBLIC, "<init>",
-            JeiOptMixinPlugin.FACTORY_FILTER_CONSTRUCTORS.iterator().next(), null, null);
+            FilterMixinContracts.FACTORY_FILTER_CONSTRUCTORS.iterator().next(), null, null);
         constructor.instructions.add(factoryCall());
         filter.methods.add(constructor);
         return filter;
@@ -943,7 +1125,7 @@ public final class TooltipAbiTest {
         filter.fields.add(new FieldNode(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "ingredientManager",
             "Lmezz/jei/api/runtime/IIngredientManager;", null, null));
         MethodNode constructor = new MethodNode(Opcodes.ACC_PUBLIC, "<init>",
-            JeiOptMixinPlugin.INCREMENTAL_FILTER_CONSTRUCTORS.iterator().next(), null, null);
+            FilterMixinContracts.INCREMENTAL_FILTER_CONSTRUCTORS.iterator().next(), null, null);
         constructor.instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "mezz/jei/gui/ingredients/IngredientFilter",
             "createElementSearch", "(Lmezz/jei/common/config/IClientConfig;Lmezz/jei/gui/search/ElementPrefixParser;)"
                 + "Lmezz/jei/gui/search/IElementSearch;", false));
@@ -983,42 +1165,42 @@ public final class TooltipAbiTest {
     }
 
     private static void verifyDirectSearchContracts() {
-        check(JeiOptMixinPlugin.hasDirectSearchFilterContract(directFilterFixture()), "direct ElementSearch filter");
-        check(!JeiOptMixinPlugin.hasDirectSearchFilterContract(null), "missing direct filter");
+        check(FilterMixinContracts.hasDirectSearchFilterContract(directFilterFixture()), "direct ElementSearch filter");
+        check(!FilterMixinContracts.hasDirectSearchFilterContract(null), "missing direct filter");
         ClassNode filter = directFilterFixture();
         filter.methods.removeIf(method -> method.name.equals("updateHiddenState"));
-        check(!JeiOptMixinPlugin.hasDirectSearchFilterContract(filter), "missing hidden-state rule rejected");
+        check(!FilterMixinContracts.hasDirectSearchFilterContract(filter), "missing hidden-state rule rejected");
         filter = directFilterFixture();
         filter.fields.get(0).desc = "Ljava/lang/Object;";
-        check(!JeiOptMixinPlugin.hasDirectSearchFilterContract(filter), "changed shadow field rejected");
+        check(!FilterMixinContracts.hasDirectSearchFilterContract(filter), "changed shadow field rejected");
         filter = directFilterFixture();
         directConstructor(filter).instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
             "mezz/jei/gui/ingredients/IngredientFilter", "createElementSearch", "()V", false));
-        check(!JeiOptMixinPlugin.hasDirectSearchFilterContract(filter), "factory call belongs to the factory variant");
+        check(!FilterMixinContracts.hasDirectSearchFilterContract(filter), "factory call belongs to the factory variant");
         filter = directFilterFixture();
         addDirectInstantiation(directConstructor(filter));
-        check(!JeiOptMixinPlugin.hasDirectSearchFilterContract(filter), "second instantiation rejected");
+        check(!FilterMixinContracts.hasDirectSearchFilterContract(filter), "second instantiation rejected");
         filter = directFilterFixture();
         ((MethodInsnNode) directConstructor(filter).instructions.getLast()).desc = "(Lmezz/jei/gui/search/ElementPrefixParser;)V";
-        check(!JeiOptMixinPlugin.hasDirectSearchFilterContract(filter), "changed search constructor rejected");
+        check(!FilterMixinContracts.hasDirectSearchFilterContract(filter), "changed search constructor rejected");
         filter = directFilterFixture();
         directConstructor(filter).desc = "()V";
-        check(!JeiOptMixinPlugin.hasDirectSearchFilterContract(filter), "changed filter constructor rejected");
+        check(!FilterMixinContracts.hasDirectSearchFilterContract(filter), "changed filter constructor rejected");
 
-        check(JeiOptMixinPlugin.hasDirectSearchStorageContract(directSearchFixture(), searchableFixture()), "searchable storages");
-        check(!JeiOptMixinPlugin.hasDirectSearchStorageContract(directSearchFixture(), null), "missing searchable rejected");
+        check(FilterMixinContracts.hasDirectSearchStorageContract(directSearchFixture(), searchableFixture()), "searchable storages");
+        check(!FilterMixinContracts.hasDirectSearchStorageContract(directSearchFixture(), null), "missing searchable rejected");
         ClassNode search = directSearchFixture();
         search.fields.clear();
-        check(!JeiOptMixinPlugin.hasDirectSearchStorageContract(search, searchableFixture()), "missing searchables map rejected");
+        check(!FilterMixinContracts.hasDirectSearchStorageContract(search, searchableFixture()), "missing searchables map rejected");
         search = directSearchFixture();
         search.methods.removeIf(method -> method.name.equals("add"));
-        check(!JeiOptMixinPlugin.hasDirectSearchStorageContract(search, searchableFixture()), "missing incremental add rejected");
+        check(!FilterMixinContracts.hasDirectSearchStorageContract(search, searchableFixture()), "missing incremental add rejected");
         search = directSearchFixture();
         search.methods.removeIf(method -> method.name.equals("<init>"));
-        check(!JeiOptMixinPlugin.hasDirectSearchStorageContract(search, searchableFixture()), "missing fallback constructor rejected");
+        check(!FilterMixinContracts.hasDirectSearchStorageContract(search, searchableFixture()), "missing fallback constructor rejected");
         ClassNode searchable = searchableFixture();
         searchable.methods.get(0).desc = "()Ljava/lang/Object;";
-        check(!JeiOptMixinPlugin.hasDirectSearchStorageContract(directSearchFixture(), searchable), "changed storage getter rejected");
+        check(!FilterMixinContracts.hasDirectSearchStorageContract(directSearchFixture(), searchable), "changed storage getter rejected");
     }
 
     private static ClassNode directFilterFixture() {

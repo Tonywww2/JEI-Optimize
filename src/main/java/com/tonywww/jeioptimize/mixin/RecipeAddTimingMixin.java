@@ -1,10 +1,11 @@
 package com.tonywww.jeioptimize.mixin;
 
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -18,24 +19,21 @@ import java.util.List;
 @Pseudo
 @Mixin(targets = "mezz.jei.library.recipes.RecipeManagerInternal", remap = false)
 public abstract class RecipeAddTimingMixin {
-    @Unique
-    private static final ThreadLocal<Runnable> jeiopt$finishAddRecipesTiming = new ThreadLocal<>();
-
     @Inject(method = "addRecipes", at = @At("HEAD"))
     private void jeiopt$addRecipesStart(mezz.jei.api.recipe.RecipeType<?> recipeType, List<?> recipes,
         //? if >=26.1 {
         /*net.minecraft.util.context.ContextMap contextMap,
         *///?}
-        CallbackInfo callbackInfo) {
+        CallbackInfo callbackInfo, @Share("recipeTimer") LocalRef<Runnable> timer) {
         if (!JeiOptFeatureFlags.pluginTiming()) {
-            jeiopt$finishAddRecipesTiming.remove();
+            timer.set(null);
             return;
         }
         // JEI's optimized bytecode may reuse argument slots before RETURN. Snapshot here.
         String recipeUid = recipeType == null ? "null" : recipeType.getUid().toString();
         int recipeCount = recipes == null ? 0 : recipes.size();
         long start = System.nanoTime();
-        jeiopt$finishAddRecipesTiming.set(() -> JeiOptimize.LOGGER.info(
+        timer.set(() -> JeiOptimize.LOGGER.info(
             "JEI Optimize addRecipes index: {} size={} in {} ms",
             recipeUid,
             recipeCount,
@@ -44,9 +42,8 @@ public abstract class RecipeAddTimingMixin {
     }
 
     @Inject(method = "addRecipes", at = @At("RETURN"))
-    private void jeiopt$addRecipesEnd(CallbackInfo callbackInfo) {
-        Runnable finish = jeiopt$finishAddRecipesTiming.get();
-        jeiopt$finishAddRecipesTiming.remove();
+    private void jeiopt$addRecipesEnd(CallbackInfo callbackInfo, @Share("recipeTimer") LocalRef<Runnable> timer) {
+        Runnable finish = timer.get();
         if (finish != null) {
             finish.run();
         }

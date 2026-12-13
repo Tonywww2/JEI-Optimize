@@ -25,25 +25,24 @@ public final class CreativeTabFilter {
     }
 
     public static List<CreativeModeTab> apply(List<CreativeModeTab> tabs) {
+        if (tabs == null || tabs.isEmpty()) {
+            return tabs;
+        }
         Set<String> patterns = parse(JeiOptFeatureFlags.skipCreativeTabs());
-        if (patterns.isEmpty() || tabs == null || tabs.isEmpty()) {
+        if (patterns.isEmpty()) {
             return tabs;
         }
 
-        List<CreativeModeTab> kept = new ArrayList<>(tabs.size());
         List<String> skipped = new ArrayList<>();
         Set<String> unused = new LinkedHashSet<>(patterns);
-        for (CreativeModeTab tab : tabs) {
+        List<CreativeModeTab> kept = ContentListFilter.withoutMatches(tabs, tab -> {
             String id = idOf(tab);
-            String matched = match(patterns, id);
-            if (matched == null) {
-                kept.add(tab);
-            } else {
-                skipped.add(id);
-                unused.remove(matched);
+            if (!matches(patterns, unused, id)) {
+                return false;
             }
-        }
-
+            skipped.add(id);
+            return true;
+        });
         if (!skipped.isEmpty()) {
             JeiOptimize.LOGGER.warn(
                 "JEI Optimize skipped {} creative tab(s) on request; their items will not appear in JEI: {}",
@@ -59,10 +58,10 @@ public final class CreativeTabFilter {
     }
 
     private static Set<String> parse(String raw) {
-        Set<String> patterns = new LinkedHashSet<>();
         if (raw == null || raw.isBlank()) {
-            return patterns;
+            return Set.of();
         }
+        Set<String> patterns = new LinkedHashSet<>();
         for (String entry : raw.split(",")) {
             String trimmed = entry.trim().toLowerCase(Locale.ROOT);
             if (!trimmed.isEmpty()) {
@@ -73,18 +72,20 @@ public final class CreativeTabFilter {
     }
 
     /** Matches a full {@code namespace:path} id, or a bare namespace to drop every tab of a mod. */
-    private static String match(Set<String> patterns, String id) {
-        if (patterns.contains(id)) {
-            return id;
+    static boolean matches(Set<String> patterns, Set<String> unused, String id) {
+        boolean matched = patterns.contains(id);
+        if (matched) {
+            unused.remove(id);
         }
         int separator = id.indexOf(':');
         if (separator > 0) {
             String namespace = id.substring(0, separator);
             if (patterns.contains(namespace)) {
-                return namespace;
+                unused.remove(namespace);
+                matched = true;
             }
         }
-        return null;
+        return matched;
     }
 
     private static String idOf(CreativeModeTab tab) {

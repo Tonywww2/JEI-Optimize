@@ -29,6 +29,6 @@ public abstract class ProductiveTreesLogStrippingCategoryMixin {
         if (!JeiOptFeatureFlags.cacheProductiveTreesStripperTools()) {
             return original.call(tag);
         }
-        return ProductiveTreesStripperToolCache.get(() -> original.call(tag));
+        return ProductiveTreesStripperToolCache.get(tag, () -> original.call(tag));
     }
 }

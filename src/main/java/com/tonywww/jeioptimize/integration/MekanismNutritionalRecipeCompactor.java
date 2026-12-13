@@ -1,17 +1,21 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.recipe.RecipeIngredientAccess;
-
-import com.tonywww.jeioptimize.recipe.JeiIngredientUid;
-
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.recipe.JeiIngredientUid;
+import com.tonywww.jeioptimize.recipe.RecipeIngredientAccess;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.runtime.IIngredientManager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+//? if forge {
+import net.minecraftforge.fluids.FluidStack;
+//?} else {
+/*import net.neoforged.neoforge.common.crafting.SizedIngredient;
+import net.neoforged.neoforge.fluids.FluidStack;
+*///?}
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -26,6 +30,15 @@ public final class MekanismNutritionalRecipeCompactor {
     private static final String RECIPE_CLASS = "mekanism.common.recipe.impl.NutritionalLiquifierIRecipe";
     private static final String CREATOR_ACCESS_CLASS = "mekanism.api.recipes.ingredients.creator.IngredientCreatorAccess";
     private static final AtomicBoolean WARNING_LOGGED = new AtomicBoolean();
+    private static final CachedRecipeGetter REPRESENTATIONS = new CachedRecipeGetter("getRepresentations");
+    private static final CachedRecipeGetter FLUID = new CachedRecipeGetter("fluid");
+    private static final CachedRecipeGetter CONTAINER = new CachedRecipeGetter("optionalItem");
+    //? if forge {
+    private static final CachedRecipeGetter RAW_INPUT = new CachedRecipeGetter("getInputRaw");
+    private static final CachedRecipeGetter RAW_AMOUNT = new CachedRecipeGetter("getAmountRaw");
+    //?} else {
+    /*private static final CachedRecipeGetter SIZED_INPUT = new CachedRecipeGetter("ingredient");
+    *///?}
 
     private MekanismNutritionalRecipeCompactor() {
     }
@@ -50,7 +63,7 @@ public final class MekanismNutritionalRecipeCompactor {
             Map<OutputKey, Group> groups = new LinkedHashMap<>();
 
             for (Object recipe : recipes) {
-                if (!recipeClass.isInstance(recipe)) {
+                if (recipe == null || recipe.getClass() != recipeClass) {
                     return recipes;
                 }
                 Object input = inputMethod.invoke(recipe);
@@ -58,20 +71,18 @@ public final class MekanismNutritionalRecipeCompactor {
                 if (!(outputValue instanceof List<?> outputs) || outputs.size() != 1) {
                     return recipes;
                 }
-                Object output = outputs.get(0);
-                Group group = groups.computeIfAbsent(outputKey(output), ignored -> new Group(recipe, output));
-                Object representationsValue = input.getClass().getMethod("getRepresentations").invoke(input);
-                if (!(representationsValue instanceof List<?> representations)) {
+                if (!(outputs.get(0) instanceof FluidStack output) || output.isEmpty()) {
                     return recipes;
                 }
-                for (Object representation : representations) {
-                    if (!(representation instanceof ItemStack stack) || stack.isEmpty()) {
-                        return recipes;
-                    }
-                    group.inputs().putIfAbsent(JeiIngredientUid.recipe(helper, stack), stack);
+                Group group = groups.computeIfAbsent(outputKey(output), ignored -> new Group(output));
+                if (!addUnitInputs(input, helper, group.inputs())) {
+                    return recipes;
                 }
             }
 
+            if (groups.size() == recipes.size()) {
+                return recipes;
+            }
             Object creator = Class.forName(CREATOR_ACCESS_CLASS, false, recipeClass.getClassLoader())
                 .getMethod("item")
                 .invoke(null);
@@ -143,9 +154,8 @@ public final class MekanismNutritionalRecipeCompactor {
                 if (input == null || output == null) {
                     return recipes;
                 }
-                Object fluid = output.getClass().getMethod("fluid").invoke(output);
-                Object containerValue = output.getClass().getMethod("optionalItem").invoke(output);
-                if (fluid == null || !(containerValue instanceof ItemStack container)) {
+                if (!(FLUID.read(output) instanceof FluidStack fluid) || fluid.isEmpty()
+                    || !(CONTAINER.read(output) instanceof ItemStack container)) {
                     return recipes;
                 }
                 LiquificationKey key = new LiquificationKey(
@@ -158,15 +168,8 @@ public final class MekanismNutritionalRecipeCompactor {
                     key,
                     ignored -> new LiquificationGroup(entry.getKey(), fluid, container)
                 );
-                Object representationsValue = input.getClass().getMethod("getRepresentations").invoke(input);
-                if (!(representationsValue instanceof List<?> representations)) {
+                if (!addUnitInputs(input, helper, group.inputs())) {
                     return recipes;
-                }
-                for (Object representation : representations) {
-                    if (!(representation instanceof ItemStack stack) || stack.isEmpty()) {
-                        return recipes;
-                    }
-                    group.inputs().putIfAbsent(JeiIngredientUid.recipe(helper, stack), stack);
                 }
             }
             if (groups.size() == recipes.size()) {
@@ -207,9 +210,58 @@ public final class MekanismNutritionalRecipeCompactor {
         }
     }
 
-    private static Object itemMetadata(ItemStack stack) throws ReflectiveOperationException {
-        Object metadata = invokeOptional(stack, "getComponentsPatch");
-        return metadata != null ? metadata : invokeOptional(stack, "getTag");
+    // Rebuilding an ingredient from item alternatives with count one is only lossless for
+    // plain unit ingredients. Keep the entire original batch if any input is ambiguous.
+    private static boolean addUnitInputs(Object input, IIngredientHelper<ItemStack> helper,
+        Map<Object, ItemStack> items) throws ReflectiveOperationException {
+        if (input == null) {
+            return false;
+        }
+        //? if forge {
+        if (!(RAW_INPUT.read(input) instanceof Ingredient raw) || raw.getClass() != Ingredient.class
+            || !Integer.valueOf(1).equals(RAW_AMOUNT.read(input))) {
+            return false;
+        }
+        //?} else {
+        /*if (!(SIZED_INPUT.read(input) instanceof SizedIngredient sized)
+            || sized.count() != 1 || sized.ingredient().isCustom()) {
+            return false;
+        }
+        *///?}
+        if (!(REPRESENTATIONS.read(input) instanceof List<?> representations) || representations.isEmpty()) {
+            return false;
+        }
+        for (Object representation : representations) {
+            if (!(representation instanceof ItemStack stack) || stack.isEmpty() || stack.getCount() != 1) {
+                return false;
+            }
+            //? if forge {
+            if (stack.hasTag()) {
+                return false;
+            }
+            //?} else {
+            /*if (!stack.getComponentsPatch().isEmpty()) {
+                return false;
+            }
+            *///?}
+            Object key = JeiIngredientUid.recipe(helper, stack);
+            if (key == null) {
+                return false;
+            }
+            ItemStack previous = items.putIfAbsent(key, stack);
+            if (previous != null && previous.getItem() != stack.getItem()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Object itemMetadata(ItemStack stack) {
+        //? if forge {
+        return stack.getTag();
+        //?} else {
+        /*return stack.getComponentsPatch();
+        *///?}
     }
 
     private static Constructor<?> findLiquificationConstructor(Class<?> recipeClass) throws NoSuchMethodException {
@@ -223,22 +275,13 @@ public final class MekanismNutritionalRecipeCompactor {
         throw new NoSuchMethodException(recipeClass.getName() + " (ingredient, fluid, container) constructor");
     }
 
-    private static OutputKey outputKey(Object output) throws ReflectiveOperationException {
-        Object fluid = invokeOptional(output, "getFluid");
-        Object amount = invokeOptional(output, "getAmount");
-        Object metadata = invokeOptional(output, "getTag");
-        if (metadata == null) {
-            metadata = invokeOptional(output, "getComponentsPatch");
-        }
-        return new OutputKey(output.getClass(), fluid, amount, metadata);
-    }
-
-    private static Object invokeOptional(Object target, String methodName) throws ReflectiveOperationException {
-        try {
-            return target.getClass().getMethod(methodName).invoke(target);
-        } catch (NoSuchMethodException ignored) {
-            return null;
-        }
+    private static OutputKey outputKey(FluidStack output) {
+        //? if forge {
+        Object metadata = output.getTag();
+        //?} else {
+        /*Object metadata = output.getComponentsPatch();
+        *///?}
+        return new OutputKey(output.getClass(), output.getFluid(), output.getAmount(), metadata);
     }
 
     private static Method findFromIngredient(Class<?> creatorClass) throws NoSuchMethodException {
@@ -248,7 +291,7 @@ public final class MekanismNutritionalRecipeCompactor {
                 continue;
             }
             Class<?>[] parameters = method.getParameterTypes();
-            if (Ingredient.class.isAssignableFrom(parameters[0])) {
+            if (Ingredient.class.equals(parameters[0])) {
                 if (parameters.length == 1) {
                     return method;
                 }
@@ -273,7 +316,7 @@ public final class MekanismNutritionalRecipeCompactor {
         throw new NoSuchMethodException(recipeClass.getName() + " Item constructor");
     }
 
-    private record OutputKey(Class<?> type, Object fluid, Object amount, Object metadata) {
+    private record OutputKey(Class<?> type, Object fluid, int amount, Object metadata) {
         private OutputKey {
             Objects.requireNonNull(type);
         }
@@ -288,9 +331,9 @@ public final class MekanismNutritionalRecipeCompactor {
         }
     }
 
-    private record Group(Object firstRecipe, Object output, Map<Object, ItemStack> inputs) {
-        private Group(Object firstRecipe, Object output) {
-            this(firstRecipe, output, new LinkedHashMap<>());
+    private record Group(Object output, Map<Object, ItemStack> inputs) {
+        private Group(Object output) {
+            this(output, new LinkedHashMap<>());
         }
     }
 }

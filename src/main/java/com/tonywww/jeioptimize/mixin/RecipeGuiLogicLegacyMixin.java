@@ -68,9 +68,7 @@ public abstract class RecipeGuiLogicLegacyMixin {
             recipeLayoutFactory,
             selectedRecipes.getRecipeCategory(),
             recipes,
-            state.getFocuses(),
-            container,
-            player
+            state.getFocuses()
         ));
     }
 }

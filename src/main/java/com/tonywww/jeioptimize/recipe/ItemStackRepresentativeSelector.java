@@ -11,7 +11,7 @@ public final class ItemStackRepresentativeSelector {
     }
 
     public static List<ItemStack> selectFamilies(List<ItemStack> stacks, int limit) {
-        return ParallelRepresentativeSelector.selectFamilies(stacks, ItemStackRepresentativeSelector::itemKey, limit);
+        return ParallelRepresentativeSelector.selectFamilies(stacks, ItemStackRepresentativeSelector::itemKey, limit, true);
     }
 
     public static ParallelSelection selectParallelFamilies(
@@ -24,7 +24,8 @@ public final class ItemStackRepresentativeSelector {
                 inputs,
                 outputs,
                 ItemStackRepresentativeSelector::itemKey,
-                limit
+                limit,
+                true
             );
         return new ParallelSelection(selection.inputs(), selection.outputs());
     }

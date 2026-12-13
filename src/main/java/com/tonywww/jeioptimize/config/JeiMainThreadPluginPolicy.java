@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 public final class JeiMainThreadPluginPolicy {
@@ -23,6 +24,10 @@ public final class JeiMainThreadPluginPolicy {
     }
 
     public static boolean requiresMainThread(String pluginUid, String phase, boolean fontMeasurementRequiresMainThread) {
+        return requiresMainThread(pluginUid, phase, () -> fontMeasurementRequiresMainThread);
+    }
+
+    public static boolean requiresMainThread(String pluginUid, String phase, BooleanSupplier needsClientFont) {
         if (pluginUid == null || "blue_skies:jei_plugin".equals(pluginUid)
             || "delightful:jei_plugin".equals(pluginUid)) {
             return true;
@@ -42,8 +47,9 @@ public final class JeiMainThreadPluginPolicy {
         // Categories measure text while building their UI, and Occultism lays out ritual text during recipe
         // registration. Both stay on the client thread on Minecraft 26.1+, where measuring can upload glyphs,
         // and wherever the font's text measurement has been replaced by a render-thread-only engine.
-        return fontMeasurementRequiresMainThread && ("Registering categories".equals(phase)
-            || "occultism:jei".equals(pluginUid) && "Registering recipes".equals(phase));
+        return ("Registering categories".equals(phase)
+            || "occultism:jei".equals(pluginUid) && "Registering recipes".equals(phase))
+            && needsClientFont.getAsBoolean();
     }
 
     static boolean isValidEntry(Object value) {

@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class TooltipPipelineTest {
     public static void main(String[] arguments) throws Exception {
+        verifyPrecomputedBatchWeight();
         ArrayDeque<Runnable> scheduled = new ArrayDeque<>();
         List<Integer> results = new ArrayList<>();
         TooltipIndexPipeline pipeline = new TooltipIndexPipeline(scheduled::add, 2, 4096, true,
@@ -155,6 +156,23 @@ public final class TooltipPipelineTest {
             raceExecutor.shutdownNow();
         }
         System.out.println("TooltipPipelineTest passed: queue, bytes, drain, cancellation acknowledgement, failure, idle restart");
+    }
+
+    private static void verifyPrecomputedBatchWeight() {
+        var data = List.of(new TooltipSearchSnapshot(0, List.of()),
+            new TooltipSearchSnapshot(1, List.of("alpha", "beta", "")),
+            new TooltipSearchSnapshot(2, List.of("xyz")));
+        var expected = new TooltipIndexPipeline.Batch(data);
+        var scheduled = new ArrayDeque<Runnable>();
+        var pipeline = new TooltipIndexPipeline(scheduled::add, 2, 4096, true, (text, ordinal) -> {});
+        var producer = new TooltipSnapshotProducer(pipeline, data.size());
+        producer.pump(() -> true, data::get);
+        var metrics = pipeline.metrics();
+        check(metrics.bytes() == expected.bytes() && metrics.characters() == expected.characters(),
+            "incremental weight must match a full traversal including the batch header");
+        scheduled.remove().run();
+        check(pipeline.metrics().bytes() == 0 && pipeline.metrics().characters() == 0,
+            "consumed batch releases its exact weight");
     }
 
     private static TooltipIndexPipeline.Batch batch(int ordinal) {

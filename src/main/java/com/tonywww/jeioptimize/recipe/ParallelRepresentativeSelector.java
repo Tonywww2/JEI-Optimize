@@ -9,6 +9,14 @@ public final class ParallelRepresentativeSelector {
     }
 
     public static <T> List<T> selectFamilies(List<T> values, Function<T, String> keyFactory, int limit) {
+        return selectFamilies(values, keyFactory, limit, false);
+    }
+
+    // Registry keys are non-blank. Generic callers can still pass through unknown keys
+    // after the quota has been met, so only the registry path may stop scanning early.
+    static <T> List<T> selectFamilies(List<T> values, Function<T, String> keyFactory, int limit,
+        boolean knownKeys) {
+        limit = Math.max(1, limit);
         if (values.size() <= limit) {
             return List.copyOf(values);
         }
@@ -18,6 +26,9 @@ public final class ParallelRepresentativeSelector {
         for (T value : values) {
             if (limiter.shouldKeep(group, keyFactory.apply(value))) {
                 selected.add(value);
+                if (knownKeys && selected.size() == limit) {
+                    break;
+                }
             }
         }
         return List.copyOf(selected);
@@ -29,7 +40,13 @@ public final class ParallelRepresentativeSelector {
         Function<I, String> keyFactory,
         int limit
     ) {
+        return selectParallelFamilies(inputs, outputs, keyFactory, limit, false);
+    }
+
+    static <I, O> Selection<I, O> selectParallelFamilies(List<I> inputs, List<O> outputs,
+        Function<I, String> keyFactory, int limit, boolean knownKeys) {
         requireParallel(inputs, outputs);
+        limit = Math.max(1, limit);
         if (inputs.size() <= limit) {
             return new Selection<>(List.copyOf(inputs), List.copyOf(outputs));
         }
@@ -37,11 +54,15 @@ public final class ParallelRepresentativeSelector {
         RepresentativeItemLimiter limiter = new RepresentativeItemLimiter(limit);
         List<I> selectedInputs = new ArrayList<>(Math.min(inputs.size(), limit));
         List<O> selectedOutputs = new ArrayList<>(Math.min(outputs.size(), limit));
-        for (int index = 0; index < inputs.size(); index++) {
-            I input = inputs.get(index);
+        var outputIterator = outputs.iterator();
+        for (I input : inputs) {
+            O output = outputIterator.next();
             if (limiter.shouldKeep(group, keyFactory.apply(input))) {
                 selectedInputs.add(input);
-                selectedOutputs.add(outputs.get(index));
+                selectedOutputs.add(output);
+                if (knownKeys && selectedInputs.size() == limit) {
+                    break;
+                }
             }
         }
         return new Selection<>(List.copyOf(selectedInputs), List.copyOf(selectedOutputs));

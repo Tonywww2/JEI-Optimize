@@ -12,8 +12,6 @@ import mezz.jei.gui.recipes.IRecipeLayoutWithButtonsFactory;
 import mezz.jei.gui.recipes.RecipeLayoutWithButtons;
 import mezz.jei.gui.recipes.layouts.IRecipeLayoutList;
 import mezz.jei.gui.recipes.layouts.RecipeLayoutDrawableErrored;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.AbstractContainerMenu;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,8 +28,6 @@ public final class LegacyLazyRecipeLayoutList<T> implements IRecipeLayoutList {
     private final IRecipeCategory<T> recipeCategory;
     private final List<T> recipes;
     private final IFocusGroup focuses;
-    private final AbstractContainerMenu container;
-    private final Player player;
     private final Map<Integer, RecipeLayoutWithButtons<T>> layouts = new LinkedHashMap<>(64, 0.75F, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Integer, RecipeLayoutWithButtons<T>> eldest) {
@@ -44,17 +40,13 @@ public final class LegacyLazyRecipeLayoutList<T> implements IRecipeLayoutList {
         IRecipeLayoutWithButtonsFactory layoutFactory,
         IRecipeCategory<T> recipeCategory,
         List<T> recipes,
-        IFocusGroup focuses,
-        AbstractContainerMenu container,
-        Player player
+        IFocusGroup focuses
     ) {
         this.recipeManager = recipeManager;
         this.layoutFactory = layoutFactory;
         this.recipeCategory = recipeCategory;
         this.recipes = List.copyOf(recipes);
         this.focuses = focuses;
-        this.container = container;
-        this.player = player;
     }
 
     @Override
@@ -78,9 +70,8 @@ public final class LegacyLazyRecipeLayoutList<T> implements IRecipeLayoutList {
 
     @Override
     public void tick() {
-        for (RecipeLayoutWithButtons<T> layout : layouts.values()) {
-            layout.tick(container, player);
-        }
+        // JEI's RecipeGuiLayouts ticks the visible page on every screen tick and on
+        // page changes. Like UnsortedRecipeLayoutList, we have no sorter to update.
     }
 
     private RecipeLayoutWithButtons<T> get(int index) {
@@ -93,12 +84,12 @@ public final class LegacyLazyRecipeLayoutList<T> implements IRecipeLayoutList {
         try {
             IRecipeLayoutDrawable<T> drawable = recipeManager
                 .createRecipeLayoutDrawable(recipeCategory, recipe, focuses, background, RECIPE_BORDER_PADDING)
-                .orElseGet(() -> new RecipeLayoutDrawableErrored<>(
-                    recipeCategory,
-                    recipe,
-                    background,
-                    RECIPE_BORDER_PADDING
-                ));
+                .orElseGet(() -> {
+                    // Match JEI's eager path. Keep the placeholder in this page, but hide
+                    // the rejected recipe from future lookups.
+                    recipeManager.hideRecipes(recipeCategory.getRecipeType(), List.of(recipe));
+                    return new RecipeLayoutDrawableErrored<>(recipeCategory, recipe, background, RECIPE_BORDER_PADDING);
+                });
             return layoutFactory.create(drawable);
         } catch (RuntimeException | LinkageError error) {
             JeiOptimize.LOGGER.error("Failed to create a lazy JEI recipe layout", error);

@@ -231,22 +231,6 @@ public final class JeiOptFeatureFlags {
             : configReady() ? JeiOptConfig.SYNC_LAZY_RECIPE_LAYOUT_THRESHOLD.get() : 200;
     }
 
-    public static boolean searchPreheat() {
-        return false;
-    }
-
-    public static boolean sortPreheat() {
-        return false;
-    }
-
-    public static boolean recipeFocusPreheat() {
-        return false;
-    }
-
-    public static boolean catalystPreheat() {
-        return false;
-    }
-
     public static int workerThreads() {
         JeiOptConfigSnapshot.Snapshot snapshot = JeiOptConfigSnapshot.current();
         int configured = snapshot != null
@@ -269,18 +253,12 @@ public final class JeiOptFeatureFlags {
         return Math.max(1, Math.min(8, Math.max(1, availableProcessors) - 2));
     }
 
-    public static boolean deferredIngredientFilter() {
+    /** Both historical switches enabled the same path. Preserve the OR when loading old files. */
+    public static boolean budgetedIngredientFilter() {
         JeiOptConfigSnapshot.Snapshot snapshot = JeiOptConfigSnapshot.current();
         return enabled() && (snapshot != null
-            ? snapshot.deferredIngredientFilter()
-            : JeiOptConfig.ASYNC_DEFERRED_INGREDIENT_FILTER.get());
-    }
-
-    public static boolean asyncIngredientFilter() {
-        JeiOptConfigSnapshot.Snapshot snapshot = JeiOptConfigSnapshot.current();
-        return enabled() && (snapshot != null
-            ? snapshot.asyncIngredientFilter()
-            : JeiOptConfig.ASYNC_PARALLEL_INGREDIENT_FILTER.get());
+            ? snapshot.budgetedIngredientFilter()
+            : JeiOptConfig.ASYNC_DEFERRED_INGREDIENT_FILTER.get() || JeiOptConfig.ASYNC_PARALLEL_INGREDIENT_FILTER.get());
     }
 
     public static boolean parallelVanillaRecipes() {

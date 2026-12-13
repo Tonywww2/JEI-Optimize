@@ -5,6 +5,7 @@ import com.tonywww.jeioptimize.recipe.CoveragePairPlanner;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -25,6 +26,9 @@ public final class IronsSpellsRecipeCompactor {
 
     private static final Map<Object, RecipePlan> PLANS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final AtomicBoolean WARNING_LOGGED = new AtomicBoolean();
+    private static final CachedRecipeGetter SPELL_ID = new CachedRecipeGetter("getSpellId");
+    private static final CachedRecipeGetter MIN_LEVEL = new CachedRecipeGetter("getMinLevel");
+    private static final CachedRecipeGetter MAX_LEVEL = new CachedRecipeGetter("getMaxLevel");
 
     private IronsSpellsRecipeCompactor() {
     }
@@ -70,10 +74,13 @@ public final class IronsSpellsRecipeCompactor {
             for (CoveragePairPlanner.Pair pair : plan) {
                 variantsByRecipe.get(pair.itemIndex()).add(variants.get(pair.variantIndex()));
             }
+            Class<?> tupleType = Class.forName(RECIPE_CLASS + "$Tuple", false, classLoader);
+            RecipeFactory factory = new RecipeFactory(findScrollItem(classLoader),
+                findScrollFactory(classLoader, variants.get(0).spell()), findConstructor(tupleType, 3));
             for (int index = 0; index < imbueRecipes.size(); index++) {
                 Object recipe = imbueRecipes.get(index);
                 Object item = leftItemField.get(recipe);
-                PLANS.put(recipe, new RecipePlan(item, List.copyOf(variantsByRecipe.get(index))));
+                PLANS.put(recipe, new RecipePlan(item, List.copyOf(variantsByRecipe.get(index)), factory));
             }
 
             JeiOptimize.LOGGER.debug(
@@ -96,23 +103,20 @@ public final class IronsSpellsRecipeCompactor {
         }
 
         try {
-            ClassLoader classLoader = recipe.getClass().getClassLoader();
-            Item scrollItem = findScrollItem(classLoader);
+            RecipeFactory factory = plan.factory();
             ItemStack leftStack = new ItemStack(item);
             List<ItemStack> scrollStacks = new ArrayList<>(plan.variants().size());
             List<ItemStack> resultStacks = new ArrayList<>(plan.variants().size());
             for (SpellVariant variant : plan.variants()) {
-                ItemStack scrollStack = new ItemStack(scrollItem);
+                ItemStack scrollStack = new ItemStack(factory.scrollItem());
                 ItemStack resultStack = new ItemStack(item);
-                applySpell(classLoader, variant.spell(), variant.level(), scrollStack);
-                applySpell(classLoader, variant.spell(), variant.level(), resultStack);
+                factory.createScroll().invoke(null, variant.spell(), variant.level(), scrollStack);
+                factory.createScroll().invoke(null, variant.spell(), variant.level(), resultStack);
                 scrollStacks.add(scrollStack);
                 resultStacks.add(resultStack);
             }
 
-            Class<?> tupleClass = Class.forName(RECIPE_CLASS + "$Tuple", false, classLoader);
-            var tupleConstructor = findConstructor(tupleClass, 3);
-            return tupleConstructor.newInstance(
+            return factory.tuple().newInstance(
                 List.of(leftStack),
                 List.copyOf(scrollStacks),
                 List.copyOf(resultStacks)
@@ -130,14 +134,18 @@ public final class IronsSpellsRecipeCompactor {
             return List.of();
         }
 
-        List<Object> sortedSpells = new ArrayList<>(enabledSpells);
-        sortedSpells.sort(Comparator.comparing(IronsSpellsRecipeCompactor::spellId));
+        record NamedSpell(Object spell, String id) {}
+        List<NamedSpell> sortedSpells = new ArrayList<>(enabledSpells.size());
+        for (Object spell : enabledSpells) {
+            sortedSpells.add(new NamedSpell(spell, spellId(spell)));
+        }
+        sortedSpells.sort(Comparator.comparing(NamedSpell::id));
+
         List<SpellVariant> variants = new ArrayList<>();
-        for (Object spell : sortedSpells) {
-            Method getMinLevel = spell.getClass().getMethod("getMinLevel");
-            Method getMaxLevel = spell.getClass().getMethod("getMaxLevel");
-            int minimum = (int) getMinLevel.invoke(spell);
-            int maximum = (int) getMaxLevel.invoke(spell);
+        for (NamedSpell entry : sortedSpells) {
+            Object spell = entry.spell();
+            int minimum = (int) MIN_LEVEL.read(spell);
+            int maximum = (int) MAX_LEVEL.read(spell);
             for (int level = minimum; level <= maximum; level++) {
                 variants.add(new SpellVariant(spell, level));
             }
@@ -147,7 +155,8 @@ public final class IronsSpellsRecipeCompactor {
 
     private static String spellId(Object spell) {
         try {
-            return String.valueOf(spell.getClass().getMethod("getSpellId").invoke(spell));
+            Object id = SPELL_ID.read(spell);
+            return id == null ? spell.getClass().getName() : id.toString();
         } catch (ReflectiveOperationException | RuntimeException error) {
             return spell.getClass().getName();
         }
@@ -165,19 +174,15 @@ public final class IronsSpellsRecipeCompactor {
         throw new ReflectiveOperationException("Iron's Spells scroll registry entry is not an Item");
     }
 
-    private static void applySpell(
-        ClassLoader classLoader,
-        Object spell,
-        int level,
-        ItemStack stack
-    ) throws ReflectiveOperationException {
+    private static Method findScrollFactory(ClassLoader classLoader, Object spell) throws ReflectiveOperationException {
         Class<?> containerClass = Class.forName(SPELL_CONTAINER_CLASS, false, classLoader);
         for (Method method : containerClass.getMethods()) {
-            if (method.getName().equals("createScrollContainer")
-                && Modifier.isStatic(method.getModifiers())
+            if (method.getName().equals("createScrollContainer") && Modifier.isStatic(method.getModifiers())
                 && method.getParameterCount() == 3) {
-                method.invoke(null, spell, level, stack);
-                return;
+                Class<?>[] parameters = method.getParameterTypes();
+                if (parameters[0].isInstance(spell) && parameters[1] == int.class && parameters[2] == ItemStack.class) {
+                    return method;
+                }
             }
         }
         throw new NoSuchMethodException(SPELL_CONTAINER_CLASS + ".createScrollContainer");
@@ -189,9 +194,9 @@ public final class IronsSpellsRecipeCompactor {
         return field;
     }
 
-    private static java.lang.reflect.Constructor<?> findConstructor(Class<?> type, int parameterCount)
+    private static Constructor<?> findConstructor(Class<?> type, int parameterCount)
         throws NoSuchMethodException {
-        for (java.lang.reflect.Constructor<?> constructor : type.getDeclaredConstructors()) {
+        for (Constructor<?> constructor : type.getDeclaredConstructors()) {
             if (constructor.getParameterCount() == parameterCount) {
                 constructor.setAccessible(true);
                 return constructor;
@@ -206,7 +211,10 @@ public final class IronsSpellsRecipeCompactor {
         }
     }
 
-    private record RecipePlan(Object item, List<SpellVariant> variants) {
+    private record RecipeFactory(Item scrollItem, Method createScroll, Constructor<?> tuple) {
+    }
+
+    private record RecipePlan(Object item, List<SpellVariant> variants, RecipeFactory factory) {
     }
 
     private record SpellVariant(Object spell, int level) {

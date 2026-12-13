@@ -10,7 +10,6 @@ public enum JeiRuntimeGeneration {
     private static final int[] JEI_15_LEGACY_MIN = {15, 20, 0, 113};
     private static final int[] JEI_15_INTERMEDIATE_MIN = {15, 24, 0, 150};
     private static final int[] JEI_15_MODERN_MIN = {15, 48, 0, 179};
-    private static final int[] JEI_16_MIN = {16};
     private static final int[] JEI_19_MIN = {19};
 
     public static JeiRuntimeGeneration classify(String version) {
@@ -21,7 +20,7 @@ public enum JeiRuntimeGeneration {
         if (compare(parsed, JEI_19_MIN) >= 0) {
             return JEI_19_PLUS;
         }
-        if (parsed[0] != 15 || compare(parsed, JEI_16_MIN) >= 0) {
+        if (parsed[0] != 15) {
             return UNKNOWN;
         }
         if (compare(parsed, JEI_15_MODERN_MIN) >= 0) {
@@ -40,17 +39,15 @@ public enum JeiRuntimeGeneration {
         if (version == null || version.isBlank()) {
             return new int[0];
         }
-        String[] parts = version.split("[.\\-+]");
+        String core = version.split("[-+]", 2)[0];
+        String[] parts = core.split("\\.", -1);
         int[] parsed = new int[parts.length];
-        for (int index = 0; index < parts.length; index++) {
-            int end = 0;
-            while (end < parts[index].length() && Character.isDigit(parts[index].charAt(end))) {
-                end++;
+        try {
+            for (int index = 0; index < parts.length; index++) {
+                parsed[index] = Integer.parseInt(parts[index]);
             }
-            if (end == 0) {
-                return new int[0];
-            }
-            parsed[index] = Integer.parseInt(parts[index].substring(0, end));
+        } catch (NumberFormatException malformed) {
+            return new int[0];
         }
         return parsed;
     }

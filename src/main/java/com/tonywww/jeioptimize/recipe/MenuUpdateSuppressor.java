@@ -1,11 +1,8 @@
 package com.tonywww.jeioptimize.recipe;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Iterator;
-
+/** Each scope doubles as its stack entry. Empty threads retain no menu or backing array. */
 public final class MenuUpdateSuppressor {
-    private static final ThreadLocal<Deque<Object>> SUPPRESSED = ThreadLocal.withInitial(ArrayDeque::new);
+    private static final ThreadLocal<Scope> SUPPRESSED = new ThreadLocal<>();
 
     private MenuUpdateSuppressor() {
     }
@@ -14,49 +11,52 @@ public final class MenuUpdateSuppressor {
         if (menu == null) {
             return Scope.EMPTY;
         }
-        SUPPRESSED.get().push(menu);
-        return new Scope(menu);
+        Scope scope = new Scope(menu, SUPPRESSED.get());
+        SUPPRESSED.set(scope);
+        return scope;
     }
 
     public static boolean isSuppressed(Object menu) {
-        if (menu == null) {
-            return false;
-        }
-        for (Object suppressed : SUPPRESSED.get()) {
-            if (suppressed == menu) {
-                return true;
+        if (menu != null) {
+            for (Scope scope = SUPPRESSED.get(); scope != null; scope = scope.previous) {
+                if (scope.menu == menu) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
     public static final class Scope implements AutoCloseable {
-        private static final Scope EMPTY = new Scope(null);
+        private static final Scope EMPTY = new Scope(null, null);
+        private Object menu;
+        private Scope previous;
 
-        private final Object menu;
-        private boolean closed;
-
-        private Scope(Object menu) {
+        private Scope(Object menu, Scope previous) {
             this.menu = menu;
+            this.previous = previous;
         }
 
         @Override
         public void close() {
-            if (closed || menu == null) {
+            if (menu == null) {
                 return;
             }
-            closed = true;
-            Deque<Object> stack = SUPPRESSED.get();
-            Iterator<Object> iterator = stack.iterator();
-            while (iterator.hasNext()) {
-                if (iterator.next() == menu) {
-                    iterator.remove();
-                    break;
+            Scope current = SUPPRESSED.get();
+            if (current == this) {
+                SUPPRESSED.set(previous);
+            } else {
+                // Unlink this exact scope, even when the same menu was suppressed twice.
+                while (current != null && current.previous != this) {
+                    current = current.previous;
                 }
+                if (current == null) {
+                    return;
+                }
+                current.previous = previous;
             }
-            if (stack.isEmpty()) {
-                SUPPRESSED.remove();
-            }
+            menu = null;
+            previous = null;
         }
     }
 }

@@ -1,9 +1,14 @@
 package com.tonywww.jeioptimize.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.tonywww.jeioptimize.instrumentation.JeiOptBenchmark;
+import com.tonywww.jeioptimize.runtime.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.gui.ingredients.IListElement;
 import mezz.jei.gui.ingredients.IListElementInfo;
+import mezz.jei.gui.ingredients.IngredientFilter;
 import mezz.jei.gui.search.ElementPrefixParser;
 import mezz.jei.gui.search.IElementSearch;
 import org.spongepowered.asm.mixin.Mixin;
@@ -61,6 +66,20 @@ public abstract class IngredientFilterDirectSearchMixin {
     @Invoker("updateHiddenState")
     protected abstract boolean jeiopt$updateDirectHiddenState(IListElement<?> element);
 
+    @WrapOperation(method = CONSTRUCTOR,
+        at = @At(value = "INVOKE", target = "Lmezz/jei/gui/ingredients/IngredientFilter;updateHiddenState("
+            + "Lmezz/jei/gui/ingredients/IListElement;)Z"), require = 0)
+    private boolean jeiopt$deferConstructorVisibility(IngredientFilter filter, IListElement<?> element,
+        Operation<Boolean> original) {
+        if (jeiopt$directPending != null && jeiopt$directPending.deferVisibility()) {
+            if (JeiOptBenchmark.ENABLED) {
+                JeiOptBenchmark.visibilityDeferred();
+            }
+            return false;
+        }
+        return original.call(filter, element);
+    }
+
     @ModifyArg(
         method = CONSTRUCTOR,
         at = @At(value = "INVOKE", target = "Lmezz/jei/gui/search/ElementSearch;<init>("
@@ -76,7 +95,8 @@ public abstract class IngredientFilterDirectSearchMixin {
         if (!JeiOptFilterBootstrap.canDeferFilter()) {
             return infos;
         }
-        jeiopt$directPending = new JeiOptFilterBootstrap.DirectPending(new ArrayList<>(infos), ingredientManager, parser);
+        jeiopt$directPending = new JeiOptFilterBootstrap.DirectPending(new ArrayList<>(infos), ingredientManager,
+            parser, JeiOptCompatibilityState.isDeferredVisibilitySupported());
         return List.of();
     }
 
@@ -87,6 +107,7 @@ public abstract class IngredientFilterDirectSearchMixin {
         if (pending == null) {
             return;
         }
+        JeiOptBenchmark.watchFilter(this, pending.ingredients());
         JeiOptFilterBootstrap.scheduleDirect(
             pending,
             this.elementSearch,

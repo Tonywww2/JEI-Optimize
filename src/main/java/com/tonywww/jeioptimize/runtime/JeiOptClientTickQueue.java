@@ -13,6 +13,7 @@ import java.util.function.BooleanSupplier;
 public final class JeiOptClientTickQueue {
     private static final Object LOCK = new Object();
     private static final Queue<BooleanSupplier> WORK = new ArrayDeque<>();
+    private static volatile boolean hasWork;
     private static final ThreadLocal<Long> CURRENT_DEADLINE_NANOS = new ThreadLocal<>();
 
     private JeiOptClientTickQueue() {
@@ -22,6 +23,7 @@ public final class JeiOptClientTickQueue {
         Objects.requireNonNull(work, "work");
         synchronized (LOCK) {
             WORK.add(work);
+            hasWork = true;
         }
     }
 
@@ -40,8 +42,12 @@ public final class JeiOptClientTickQueue {
     }
 
     public static boolean hasTimeRemaining() {
+        return hasTimeRemaining(0);
+    }
+
+    static boolean hasTimeRemaining(long minimumNanos) {
         Long deadlineNanos = CURRENT_DEADLINE_NANOS.get();
-        return deadlineNanos == null || System.nanoTime() < deadlineNanos;
+        return deadlineNanos == null || deadlineNanos - System.nanoTime() > minimumNanos;
     }
 
     public static int size() {
@@ -53,10 +59,14 @@ public final class JeiOptClientTickQueue {
     public static void clear() {
         synchronized (LOCK) {
             WORK.clear();
+            hasWork = false;
         }
     }
 
     public static void drainForCurrentTick() {
+        if (!hasWork) {
+            return;
+        }
         if (!JeiOptFeatureFlags.enabled()) {
             clear();
             return;
@@ -87,9 +97,7 @@ public final class JeiOptClientTickQueue {
                 }
 
                 if (!complete) {
-                    synchronized (LOCK) {
-                        WORK.add(work);
-                    }
+                    enqueue(work);
                 }
             }
         } finally {
@@ -99,7 +107,9 @@ public final class JeiOptClientTickQueue {
 
     private static BooleanSupplier poll() {
         synchronized (LOCK) {
-            return WORK.poll();
+            BooleanSupplier next = WORK.poll();
+            hasWork = !WORK.isEmpty();
+            return next;
         }
     }
 }

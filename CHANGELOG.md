@@ -4,6 +4,43 @@ All notable changes to Just Enough Threads are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.15.0
+
+### Improved
+
+- Deferred indexing now checks ingredient visibility once on supported JEI constructors.
+  Lightweight search storages can finish in pairs when the tick budget allows.
+- Reduced allocations during menu simulation and tooltip indexing. Representative item
+  selection stops early once it has enough known item families.
+- Reused plugin IDs and recipe accessors during registration. Mixin compatibility checks
+  now release their cached class data once selection finishes.
+- Legacy recipe screens update visible layouts through JEI. Cached pages no longer run
+  transfer and bookmark checks every tick.
+
+### Fixed
+
+- Reloading resources during indexing now refreshes the complete search and its element cache
+  before the sidebar becomes available. Repeated changes during tooltip fallback no longer
+  exhaust the restart limit.
+- A failed deferred search write now retries once with a fresh JEI search while the
+  original world connection is active. Cancelled builds stay cancelled.
+- Early JEI builds such as 15.20.0.111 retain their native search when their insertion
+  methods differ. This prevents a startup failure on these builds.
+- Fuel grouping preserves different stack counts and item data. When JEI rejects a legacy
+  layout, JET keeps a placeholder and hides that recipe from subsequent lookups.
+- Cancelling recipe warmup or changing worker counts now releases queued tasks. Disconnecting
+  clears brewing data, cached tools and pending registration counts.
+- Nutritional recipe grouping preserves fluid and container data. Recipes with unsupported
+  inputs or non-unit quantities keep their original entries.
+- Tool scans reuse a classification only when the mining level checks the same unchanged
+  stack again. Builds that evaluate a separate predicate skip this cache.
+- Synchronous startup no longer leaves background timing active. Version diagnostics accept
+  build metadata and safely handle malformed versions.
+- JEI no longer reports a slow GUI plugin while Just Enough Threads builds the ingredient index
+  across client ticks. Later plugins still wait for the complete index.
+- Compatibility checks skip absent optional integrations without logging missing-class
+  stack traces. The client-side data wait hook now checks for the timed wait before applying.
+
 ## 0.14.10
 
 ### Fixed

@@ -215,7 +215,7 @@ public final class TooltipSearchShadow {
             CompletableFuture<TooltipSearchIndex> future = JeiOptExecutors.supplyAsync(
                 () -> TooltipSearchIndex.build(batch, trim, cancellation::get)
             );
-            JeiOptRuntimeState.track(future);
+            JeiOptRuntimeState.track(generation, future);
             pending.add(future);
             chunk.clear();
         } catch (RuntimeException | LinkageError failure) {
@@ -250,7 +250,7 @@ public final class TooltipSearchShadow {
                 List<TooltipSearchIndex> ready = List.copyOf(segments);
                 AtomicBoolean cancellation = cancelled;
                 validation = JeiOptExecutors.supplyAsync(() -> validate(ready, cancellation));
-                JeiOptRuntimeState.track(validation);
+                JeiOptRuntimeState.track(generation, validation);
                 segments.clear();
                 return false;
             }

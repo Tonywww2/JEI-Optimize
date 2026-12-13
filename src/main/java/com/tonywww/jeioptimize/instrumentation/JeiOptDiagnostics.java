@@ -2,7 +2,6 @@ package com.tonywww.jeioptimize.instrumentation;
 
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
-import mezz.jei.api.IModPlugin;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Comparator;
@@ -16,21 +15,20 @@ public final class JeiOptDiagnostics {
     private JeiOptDiagnostics() {
     }
 
-    public static void callPluginWithTiming(String title, IModPlugin plugin, Runnable call) {
+    public static void callPluginWithTiming(String title, ResourceLocation pluginUid, Runnable call) {
         if (!JeiOptFeatureFlags.stallWatchdog()) {
-            runWithTiming(title, plugin, call);
+            runWithTiming(title, pluginUid, call);
             return;
         }
-        JeiOptStallWatchdog.run(title + ": " + safePluginUid(plugin), () -> runWithTiming(title, plugin, call));
+        JeiOptStallWatchdog.run(title + ": " + pluginUid, () -> runWithTiming(title, pluginUid, call));
     }
 
-    private static void runWithTiming(String title, IModPlugin plugin, Runnable call) {
+    private static void runWithTiming(String title, ResourceLocation pluginUid, Runnable call) {
         if (!JeiOptFeatureFlags.pluginTiming()) {
             call.run();
             return;
         }
 
-        ResourceLocation pluginUid = safePluginUid(plugin);
         long startTime = System.nanoTime();
         try {
             call.run();
@@ -73,18 +71,6 @@ public final class JeiOptDiagnostics {
             }
         }
         return builder.toString();
-    }
-
-    private static ResourceLocation safePluginUid(IModPlugin plugin) {
-        try {
-            return plugin.getPluginUid();
-        } catch (RuntimeException | LinkageError e) {
-            //? if forge {
-            return new ResourceLocation(JeiOptimize.MOD_ID, "unknown_plugin");
-            //?} else {
-            /*return ResourceLocation.fromNamespaceAndPath(JeiOptimize.MOD_ID, "unknown_plugin");
-            *///?}
-        }
     }
 
     private static String formatDuration(long elapsedNanos) {

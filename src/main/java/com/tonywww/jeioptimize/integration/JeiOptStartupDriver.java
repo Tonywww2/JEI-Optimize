@@ -3,12 +3,15 @@ package com.tonywww.jeioptimize.integration;
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
-import com.tonywww.jeioptimize.index.TooltipSearchShadow;
 import com.tonywww.jeioptimize.index.TooltipFilterBuild;
+import com.tonywww.jeioptimize.index.TooltipSearchShadow;
+import com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics;
 import com.tonywww.jeioptimize.instrumentation.JeiOptDiagnostics;
+import com.tonywww.jeioptimize.instrumentation.JeiPluginCallContext;
+import com.tonywww.jeioptimize.recipe.BrewingRecipeIndex;
 import com.tonywww.jeioptimize.recipe.JeiRecipeGenerationLimiter;
-import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.runtime.JeiOptCacheScope;
+import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
@@ -21,8 +24,8 @@ public final class JeiOptStartupDriver {
 
     public static void onJeiStarting() {
         clearRuntimeWork();
-        com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics.begin(JeiOptRuntimeState.currentGeneration());
-        JeiOptFilterBootstrap.begin(JeiOptRuntimeState.currentGeneration());
+        JeiOptExecutors.configureWorkerThreads(JeiOptFeatureFlags.workerThreads());
+        JeiMemoryDiagnostics.begin(JeiOptRuntimeState.currentGeneration());
     }
 
     public static void onRuntimeAvailable() {
@@ -32,15 +35,27 @@ public final class JeiOptStartupDriver {
         try {
             JeiOptDiagnostics.reportRegistrationCounts();
             int workerThreads = JeiOptFeatureFlags.workerThreads();
-            JeiOptExecutors.configureWorkerThreads(workerThreads);
             JeiOptimize.LOGGER.info(
-                "JEI Optimize worker configuration: {} threads, parallel threshold {}",
+                "JEI Optimize worker configuration: {} threads, recipe warmup threshold {}, budgetedIngredientFilter={}",
                 workerThreads,
-                JeiOptFeatureFlags.parallelThreshold()
+                JeiOptFeatureFlags.parallelThreshold(),
+                JeiOptFeatureFlags.budgetedIngredientFilter()
             );
         } catch (RuntimeException | LinkageError e) {
             JeiOptimize.LOGGER.warn("JEI Optimize runtime finalization failed; JEI baseline remains active", e);
         }
+    }
+
+    public static void onResourceReload() {
+        JeiOptFilterBootstrap.resourcesChanged();
+        clearResourceCaches();
+    }
+
+    private static void clearResourceCaches() {
+        JeiOptCacheScope.clear();
+        CelestialForgeReinforceCache.clear();
+        ProductiveTreesStripperToolCache.clear();
+        SfmFallingAnvilCache.clear();
     }
 
     public static void onRuntimeUnavailable() {
@@ -48,13 +63,12 @@ public final class JeiOptStartupDriver {
     }
 
     public static void onJeiStopping() {
-        com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics.finish("stopped");
+        JeiMemoryDiagnostics.finish("stopped");
         long generation = JeiOptRuntimeState.currentGeneration();
         boolean cancelledStartup = JeiOptExecutors.cancelJeiStart();
         try {
             JeiOptStartupProgressState.cancel(generation);
             JeiOptRuntimeState.invalidate();
-            JeiOptRuntimeState.markRuntimeUnloaded();
             clearRuntimeWork();
             if (cancelledStartup) {
                 JeiOptimize.LOGGER.info(
@@ -71,13 +85,13 @@ public final class JeiOptStartupDriver {
         TooltipFilterBuild.cancelAll();
         TooltipSearchShadow.cancelAll();
         JeiRecipeGenerationLimiter.clearAll();
-        JeiOptCacheScope.clear();
-        CelestialForgeReinforceCache.clear();
+        BrewingRecipeIndex.clear();
+        JeiPluginCallContext.clearCounts();
+        clearResourceCaches();
         CelestialForgeReinforceInputPool.clear();
         EmbersDawnstoneAnvilCompactor.clear();
         IronFurnacesGeneratorCompactor.clear();
         IronsSpellsRecipeCompactor.clear();
-        SfmFallingAnvilCache.clear();
         SfmFallingAnvilRepresentativeLimiter.clear();
         UltimateCarWorkshopCompactor.clear();
         JeiOptFilterBootstrap.clear();

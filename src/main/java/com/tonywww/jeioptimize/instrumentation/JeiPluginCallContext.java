@@ -2,7 +2,8 @@ package com.tonywww.jeioptimize.instrumentation;
 
 import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
-import mezz.jei.api.IModPlugin;
+import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
+import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.EnumMap;
@@ -12,7 +13,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 public final class JeiPluginCallContext {
-    private static final ThreadLocal<ResourceLocation> CURRENT_PLUGIN = new ThreadLocal<>();
     private static final ThreadLocal<ActivePluginCall> CURRENT_CALL = new ThreadLocal<>();
     private static final Object LOCK = new Object();
     private static final Map<ResourceLocation, EnumMap<RegistrationMetric, Long>> COUNTS = new LinkedHashMap<>();
@@ -20,39 +20,19 @@ public final class JeiPluginCallContext {
     private JeiPluginCallContext() {
     }
 
-    public static void pushPlugin(ResourceLocation pluginUid) {
-        CURRENT_PLUGIN.set(pluginUid);
-    }
-
-    public static void popPlugin() {
-        CURRENT_PLUGIN.remove();
-    }
-
-    public static void runWithPlugin(String phase, IModPlugin plugin, Runnable runnable) {
+    public static void runWithPlugin(ActivePluginCall call, Runnable runnable) {
         Objects.requireNonNull(runnable, "runnable");
-        ResourceLocation previousPlugin = CURRENT_PLUGIN.get();
-        ActivePluginCall previousCall = CURRENT_CALL.get();
-        ResourceLocation pluginUid = safePluginUid(plugin);
-        pushPlugin(pluginUid);
-        CURRENT_CALL.set(new ActivePluginCall(phase, pluginUid, plugin.getClass().getName()));
+        ActivePluginCall previous = CURRENT_CALL.get();
+        CURRENT_CALL.set(call);
         try {
             runnable.run();
         } finally {
-            if (previousPlugin == null) {
-                popPlugin();
-            } else {
-                CURRENT_PLUGIN.set(previousPlugin);
-            }
-            if (previousCall == null) {
+            if (previous == null) {
                 CURRENT_CALL.remove();
             } else {
-                CURRENT_CALL.set(previousCall);
+                CURRENT_CALL.set(previous);
             }
         }
-    }
-
-    public static Optional<ResourceLocation> currentPlugin() {
-        return Optional.ofNullable(CURRENT_PLUGIN.get());
     }
 
     public static Optional<ActivePluginCall> currentCall() {
@@ -63,12 +43,15 @@ public final class JeiPluginCallContext {
         if (!JeiOptFeatureFlags.registrationCounts() || amount <= 0) {
             return;
         }
-        ResourceLocation pluginUid = CURRENT_PLUGIN.get();
-        if (pluginUid == null) {
+        ActivePluginCall call = CURRENT_CALL.get();
+        if (call == null) {
             return;
         }
         synchronized (LOCK) {
-            COUNTS.computeIfAbsent(pluginUid, ignored -> new EnumMap<>(RegistrationMetric.class))
+            if (!JeiOptRuntimeState.isCurrent(call.generation())) {
+                return;
+            }
+            COUNTS.computeIfAbsent(call.pluginUid(), ignored -> new EnumMap<>(RegistrationMetric.class))
                 .merge(metric, amount, Long::sum);
         }
     }
@@ -97,18 +80,18 @@ public final class JeiPluginCallContext {
         RECIPE_CATALYSTS
     }
 
-    public record ActivePluginCall(String phase, ResourceLocation pluginUid, String pluginClass) {
+    public record ActivePluginCall(String phase, ResourceLocation pluginUid, String pluginClass, long generation) {
+        public ActivePluginCall(String phase, ResourceLocation pluginUid, String pluginClass) {
+            this(phase, pluginUid == null ? unknownPlugin() : pluginUid, pluginClass,
+                JeiOptExecutors.currentJeiStartGeneration());
+        }
     }
 
-    private static ResourceLocation safePluginUid(IModPlugin plugin) {
-        try {
-            return plugin.getPluginUid();
-        } catch (RuntimeException | LinkageError e) {
-            //? if forge {
-            return new ResourceLocation(JeiOptimize.MOD_ID, "unknown_plugin");
-            //?} else {
-            /*return ResourceLocation.fromNamespaceAndPath(JeiOptimize.MOD_ID, "unknown_plugin");
-            *///?}
-        }
+    private static ResourceLocation unknownPlugin() {
+        //? if forge {
+        return new ResourceLocation(JeiOptimize.MOD_ID, "unknown_plugin");
+        //?} else {
+        /*return ResourceLocation.fromNamespaceAndPath(JeiOptimize.MOD_ID, "unknown_plugin");
+        *///?}
     }
 }

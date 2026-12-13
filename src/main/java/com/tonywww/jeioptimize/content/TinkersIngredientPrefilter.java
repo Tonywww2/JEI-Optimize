@@ -27,20 +27,15 @@ public final class TinkersIngredientPrefilter {
 
         try {
             List<TagKey<Item>> tags = parseTags(JeiOptFeatureFlags.tinkersIngredientFilterAdditionalTags());
-            List<ItemStack> kept = new ArrayList<>(stacks.size());
-            for (ItemStack stack : stacks) {
-                if (!matchesAnyTag(stack, tags)) {
-                    kept.add(stack);
-                }
+            List<ItemStack> kept = ContentListFilter.withoutMatches(stacks, stack -> matchesAnyTag(stack, tags));
+            if (kept == stacks) {
+                return stacks;
             }
-            int removed = stacks.size() - kept.size();
-            if (removed > 0) {
-                JeiOptimize.LOGGER.warn(
-                    "JEI Optimize prefiltered {} Tinkers item stack variants from JEI's global ingredient list using tags {}",
-                    removed,
-                    tags.stream().map(tag -> tag.location().toString()).toList()
-                );
-            }
+            JeiOptimize.LOGGER.warn(
+                "JEI Optimize prefiltered {} Tinkers item stack variants from JEI's global ingredient list using tags {}",
+                stacks.size() - kept.size(),
+                tags.stream().map(tag -> tag.location().toString()).toList()
+            );
             return List.copyOf(kept);
         } catch (RuntimeException | LinkageError e) {
             JeiOptimize.LOGGER.warn(

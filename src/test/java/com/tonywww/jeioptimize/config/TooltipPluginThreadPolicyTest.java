@@ -15,6 +15,9 @@ public final class TooltipPluginThreadPolicyTest {
         check(!JeiOptTextMeasurement.usesVanillaMeasurement(null),
             "an unavailable client font keeps the conservative route");
         //?}
+        check(!JeiMainThreadPluginPolicy.requiresMainThread("test:plugin", "Registering recipes", () -> {
+            throw new AssertionError("unrelated plugin phases must not access the font engine");
+        }), "unrelated plugin can run on the startup thread");
         check(JeiMainThreadPluginPolicy.requiresMainThread("enderio:base", "Registering recipes", true),
             "runtime ingredient removal must use the client thread with an existing config");
         check(JeiMainThreadPluginPolicy.requiresMainThread("enderio:base", "Registering recipes", false),

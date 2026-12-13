@@ -23,15 +23,15 @@ public final class JeiOptTooltipCache {
     }
 
     public void put(int ordinal, List<String> strings) {
-        if (entries.containsKey(ordinal)) {
+        if (maxWeight - weight < 64 || entries.containsKey(ordinal)) {
             return;
         }
         long estimated = 64;
         for (String text : strings) {
             estimated += 48L + 2L * text.length();
-        }
-        if (estimated > maxWeight - weight) {
-            return;
+            if (estimated > maxWeight - weight) {
+                return;
+            }
         }
         entries.put(ordinal, List.copyOf(strings));
         weight += estimated;
