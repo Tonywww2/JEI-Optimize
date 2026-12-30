@@ -9,6 +9,6 @@
   <query name="Modern search storage retained heap"><command>oql "SELECT r, r.@retainedHeapSize AS retainedBytes FROM mezz.jei.common.search.BakedSubstringIndexSearchStorage r"</command></query>
   <query name="Legacy search storage retained heap"><command>oql "SELECT r, r.@retainedHeapSize AS retainedBytes FROM mezz.jei.core.search.suffixtree.GeneralizedSuffixTree r"</command></query>
   <query name="JEI 19 suffix tree retained heap"><command>oql "SELECT r, r.@retainedHeapSize AS retainedBytes FROM mezz.jei.common.search.GeneralizedSuffixTreeSearchStorage r"</command></query>
-  <query name="JET tooltip backend retained heap"><command>oql "SELECT r, r.@retainedHeapSize AS retainedBytes FROM com.tonywww.jeioptimize.index.TooltipSearchBackend r"</command></query>
+  <query name="JET tooltip backend retained heap"><command>oql "SELECT r, r.@retainedHeapSize AS retainedBytes FROM com.tonywww.jeioptimize.platform.index.client.TooltipSearchBackend r"</command></query>
   <query name="Dominator tree grouped by class"><command>dominator_tree -groupby BY_CLASS</command></query>
 </section>

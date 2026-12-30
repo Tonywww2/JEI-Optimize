@@ -1,0 +1,13 @@
+# R4. One case-insensitive regex per line. Raw input includes comments and constants.
+(?://|/\*)\?
+net[./](?:minecraftforge|neoforged)\b
+mezz[./]jei[./](?:api[./])?(?:forge|neoforge)\b
+\b(?:DeferredRegister|RegistryObject|DeferredHolder|InteractionResultHolder|SizedIngredient|RecipeHolder)\b
+\b(?:registryOrThrow|lookupOrThrow|getMinBuildHeight|getMaxBuildHeight)\b
+# Stonecutter replacement pairs, including internal names in method descriptors.
+ResourceLocation|\bIdentifier\b|[./]Identifier;
+GuiGraphics
+RecipeIngredientRole\.(?:CATALYST|CRAFTING_STATION)\b
+mezz[./]jei[./]api[./]recipe[./](?:RecipeType|types[./]IRecipeType)\b
+# Per-node recipe and ingredient operations used by this project.
+\b(?:getGroupingUid|getWildcardId|getUniqueId|getUid|getComponentsPatch|getTag|hasTag)\s*\(

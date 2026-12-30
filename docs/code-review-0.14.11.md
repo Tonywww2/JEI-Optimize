@@ -20,9 +20,9 @@ Forge 1.20.1、JEI 15.74.0.228、MezzConfig 0.6.10。使用相同的测试世界
 
 第二组开始重载时已录入 410 个条目。JEI 重建时进度达到 908 个。第三组重载期间也曾降到 894 个，最后恢复。三组都报告 JEI 启动成功。**缺口指元素信息缓存，不能据此断言侧栏少了 3,036 件物品。** 后续别名、脏索引刷新和重排序均会读取这份缓存。
 
-- [JeiOptMixinPlugin.java](../src/main/java/com/tonywww/jeioptimize/JeiOptMixinPlugin.java#L1342) 和 [TooltipResourceReloadMixin.java](../src/main/java/com/tonywww/jeioptimize/mixin/TooltipResourceReloadMixin.java#L14) 都用默认关闭的 `tooltipSearchIndex` 控制资源修订号。
+- [JeiOptMixinPlugin.java](../src/main/java/com/tonywww/jeioptimize/platform/jei/selection/JeiOptMixinPlugin.java) 和 [TooltipResourceReloadMixin.java](../src/main/java/com/tonywww/jeioptimize/platform/mixin/TooltipResourceReloadMixin.java) 都用默认关闭的 `tooltipSearchIndex` 控制资源修订号。
 - JEI 的 `ResourceReloadHandler` 在注册 GUI 时已经可用。该版本 `IngredientFilter.rebuildItemFilter()` 从当时搜索里的元素重建列表，清空并回填信息缓存，随后替换搜索实例。
-- [JeiOptFilterBootstrap.java](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptFilterBootstrap.java#L234) 继续向原实例添加条目，完成后将它重新发布。同语言重载时，资源修订号和语言均未变化，修复缓存的 `rebuild.run()` 被跳过。原生工厂路径也依赖修订号，需要单独验证。
+- [JeiOptFilterBootstrap.java](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptFilterBootstrap.java) 继续向原实例添加条目，完成后将它重新发布。同语言重载时，资源修订号和语言均未变化，修复缓存的 `rebuild.run()` 被跳过。原生工厂路径也依赖修订号，需要单独验证。
 
 **建议**　所有分批索引路径都跟踪重载。先复用现有的版本号检查，在客户端线程用完整集合重建。进一步优化时合并同一代内的多次重载，避免先对半成品重建再同步重建全量。保留 JEI 的界面刷新和断线取消语义。第三组只是验证修复方向，刷新存储和发布两条日志相隔约 165 ms，不能把同步重建当成无成本操作。
 
@@ -30,7 +30,7 @@ Forge 1.20.1、JEI 15.74.0.228、MezzConfig 0.6.10。使用相同的测试世界
 
 ### 1.2 高优先级 · 实验性配方预热取消后可能阻塞下一次启动
 
-[VanillaRecipeWarmup.java](../src/main/java/com/tonywww/jeioptimize/recipe/VanillaRecipeWarmup.java#L59) 创建的子任务只保存在局部列表中，随后调用 `allOf(...).join()`。[JeiOptExecutors.java](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptExecutors.java#L263) 关闭线程池时调用 `shutdownNow()`，不会自动完成被移出队列的 CompletableFuture。启动线程的 `join()` 无法靠中断退出。
+[VanillaRecipeWarmup.java](../src/main/java/com/tonywww/jeioptimize/core/recipe/client/VanillaRecipeWarmup.java) 创建的子任务只保存在局部列表中，随后调用 `allOf(...).join()`。[JeiOptExecutors.java](../src/main/java/com/tonywww/jeioptimize/core/runtime/client/JeiOptExecutors.java) 关闭线程池时调用 `shutdownNow()`，不会自动完成被移出队列的 CompletableFuture。启动线程的 `join()` 无法靠中断退出。
 
 独立测试使用项目真实执行器，限制为一个工作线程，先占用它，再提交一个排队任务。取消启动并关闭线程池后，运行中任务已结束，排队任务和 `allOf` 均未完成，后继启动在 450 ms 观察期内没有执行。手动取消排队 future 后，后继启动立即获得执行机会。该测试复现的是调度条件，未在真实整合包中观察到死锁。`parallelVanillaRecipes` 默认关闭。
 
@@ -38,7 +38,7 @@ Forge 1.20.1、JEI 15.74.0.228、MezzConfig 0.6.10。使用相同的测试世界
 
 ### 1.3 中优先级 · 酿造索引跨世界持有旧数据
 
-[BrewingRecipeIndex.java](../src/main/java/com/tonywww/jeioptimize/recipe/BrewingRecipeIndex.java#L12) 静态持有 [GenerationAwareRecipeIndex.java](../src/main/java/com/tonywww/jeioptimize/recipe/GenerationAwareRecipeIndex.java#L15)。它保存原集合和索引，直到下一次 `prepare` 才切换世代。[JeiOptStartupDriver.clearRuntimeWork](../src/main/java/com/tonywww/jeioptimize/integration/JeiOptStartupDriver.java#L69) 没有清空它。
+[BrewingRecipeIndex.java](../src/main/java/com/tonywww/jeioptimize/core/recipe/client/BrewingRecipeIndex.java) 静态持有 [GenerationAwareRecipeIndex.java](../src/main/java/com/tonywww/jeioptimize/core/recipe/GenerationAwareRecipeIndex.java)。它保存原集合和索引，直到下一次 `prepare` 才切换世代。[JeiOptStartupDriver.clearRuntimeWork](../src/main/java/com/tonywww/jeioptimize/platform/jei/client/JeiOptStartupDriver.java) 没有清空它。
 
 用 10,000 个测试对象填充真实索引，调用项目的 `onJeiStopping()` 后，世代已经变化，原集合仍可达，映射仍有 10,000 项。下一次用空集合准备索引后归零。这是上一代对象延迟释放的证据，不能据此估算实际堆占用或认定逐次无限增长。
 
@@ -48,10 +48,10 @@ Forge 1.20.1、JEI 15.74.0.228、MezzConfig 0.6.10。使用相同的测试世界
 
 | 建议顺序 | 观察依据 | 建议与验收条件 |
 |---|---|---|
-| 1. 缩短索引收尾等待 | [原生存储](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptFilterBootstrap.java#L174)和[直接构造存储](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptFilterBootstrap.java#L274)每个 tick 各自最多处理一个存储。独立测试中 7 个轻量存储需要 7 次队列排空。用户日志中 7 个存储合计 12 ms，最慢 7 ms | 逐个检查剩余预算，先限制每 tick 最多处理 2 个小存储。20 TPS 时从 7 次降到 4 次，理想节省约 150 ms。原日志索引总耗时 34.76 秒，这项收益有限。开发对照组单个存储曾耗时 334 ms，必须同时看最长帧和 P95/P99，不能简单全量合并。 |
-| 2. 避免重复可见性判断 | 对 JEI 15.74.0.228、19.70.0.468、29.43.0.107 的构造器反汇编，均发现 `updateHiddenState`。JET 的 [AsyncIngredientFilterBuilder](../src/main/java/com/tonywww/jeioptimize/index/AsyncIngredientFilterBuilder.java#L98) 在添加时又调用一次 | 先记录每条目的实际判断次数、耗时和状态变化。只有已验证构造器、可见性条件稳定时才消除重复调用。保留运行时隐藏、插件移除物品和重载后的更新。未测得整包加速比例。 |
-| 3. 降低菜单模拟分配 | [MenuUpdateSuppressor](../src/main/java/com/tonywww/jeioptimize/recipe/MenuUpdateSuppressor.java#L13) 每次最外层关闭时移除 ThreadLocal。JDK 17 测试每轮 100,000 次进入、检查、关闭，后两轮约 168 字节/次 | 试用只存前一层和所属菜单的作用域节点，或复用清空的栈。保持嵌套、异常退出和同一菜单的身份判断。验证铁砧、砂轮结果及真实分配量。 |
-| 4. 代表项足够后停止遍历 | [ParallelRepresentativeSelector](../src/main/java/com/tonywww/jeioptimize/recipe/ParallelRepresentativeSelector.java#L11) 在已选满时继续计算键。合成输入 50,000 项、上限 16、前 16 项都属不同族，实际计算了 50,000 次 | 仅在有效键、严格限额路径中提前退出。不要改变空键放行、首项顺序、输入输出配对。主要影响默认关闭的激进压缩。 |
+| 1. 缩短索引收尾等待 | [原生存储](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptFilterBootstrap.java)和[直接构造存储](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptFilterBootstrap.java)每个 tick 各自最多处理一个存储。独立测试中 7 个轻量存储需要 7 次队列排空。用户日志中 7 个存储合计 12 ms，最慢 7 ms | 逐个检查剩余预算，先限制每 tick 最多处理 2 个小存储。20 TPS 时从 7 次降到 4 次，理想节省约 150 ms。原日志索引总耗时 34.76 秒，这项收益有限。开发对照组单个存储曾耗时 334 ms，必须同时看最长帧和 P95/P99，不能简单全量合并。 |
+| 2. 避免重复可见性判断 | 对 JEI 15.74.0.228、19.70.0.468、29.43.0.107 的构造器反汇编，均发现 `updateHiddenState`。JET 的 [AsyncIngredientFilterBuilder](../src/main/java/com/tonywww/jeioptimize/core/index/client/AsyncIngredientFilterBuilder.java) 在添加时又调用一次 | 先记录每条目的实际判断次数、耗时和状态变化。只有已验证构造器、可见性条件稳定时才消除重复调用。保留运行时隐藏、插件移除物品和重载后的更新。未测得整包加速比例。 |
+| 3. 降低菜单模拟分配 | [MenuUpdateSuppressor](../src/main/java/com/tonywww/jeioptimize/core/recipe/MenuUpdateSuppressor.java) 每次最外层关闭时移除 ThreadLocal。JDK 17 测试每轮 100,000 次进入、检查、关闭，后两轮约 168 字节/次 | 试用只存前一层和所属菜单的作用域节点，或复用清空的栈。保持嵌套、异常退出和同一菜单的身份判断。验证铁砧、砂轮结果及真实分配量。 |
+| 4. 代表项足够后停止遍历 | [ParallelRepresentativeSelector](../src/main/java/com/tonywww/jeioptimize/core/recipe/ParallelRepresentativeSelector.java) 在已选满时继续计算键。合成输入 50,000 项、上限 16、前 16 项都属不同族，实际计算了 50,000 次 | 仅在有效键、严格限额路径中提前退出。不要改变空键放行、首项顺序、输入输出配对。主要影响默认关闭的激进压缩。 |
 | 5. 减少插件调用的固定开销 | 原日志中启动线程有 1,488 条插件开始计时记录。路由、看门狗、上下文和可选计时都可能取 UID，字体检测也会在不需要测量的阶段调用 | 每次回调只解析一次 UID，按阶段延迟检查字体，仅首次采样时分配统计图。保留线程上下文和慢插件报警。不要跨线程缓存插件实例。 |
 
 ## 3. 各模块审查记录

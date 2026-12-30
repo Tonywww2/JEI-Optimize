@@ -2,7 +2,9 @@
 
 2026-12-30 · Just Enough Threads 0.15.0 · [分期计划](fi-architecture-0.15.0.md) · [稳定性评估](cpu-stability-0.15.0.md) · [CR-9](tasks/parallel-tasks.md#7-change-log-cr)
 
-三个 Stonecutter 节点继续共用源码。首期采用[逻辑分层表](../src/test/resources/architecture/layers.txt)，保留加载器入口、Mixin 包名、插件 UID 和配置文件名。P3 以后的物理迁包、平台隔离和 CPU 专项优化留在后续阶段。
+> 本文记录首期的逻辑解环和稳定性修复。之后的 [CR-10 严格 FI 迁包](fi-strict.md) 已更新实际包名、加载器入口和检查范围。当前目录及 R1–R5 规则见[架构说明](../ARCHITECTURE.md)。
+
+首期在三个 Stonecutter 节点共用的源码树中建立逻辑分层，保留当时的加载器入口、Mixin 包名、插件 UID 和配置文件名。以下数字均为首期结果。
 
 ## P0 基线
 
@@ -13,10 +15,10 @@
 | 范围 | 实现及约束 |
 |---|---|
 | 入口 | [ModInfo](../src/main/java/com/tonywww/jeioptimize/core/ModInfo.java) 持有 ID、文件名和原日志类别。`JeiOptimize.MOD_ID` 和 `LOGGER` 继续对外提供。早期配置仅用可内联的常量。 |
-| 资源与索引 | [ResourceRevision](../src/main/java/com/tonywww/jeioptimize/runtime/ResourceRevision.java) 成为唯一修订号来源。原 Bootstrap 读写方法保留委托。索引构建器和诊断共用 [ElementAppender](../src/main/java/com/tonywww/jeioptimize/index/ElementAppender.java)，原嵌套接口保留为子接口。 |
-| 启动 | [启动驱动](../src/main/java/com/tonywww/jeioptimize/integration/JeiOptStartupDriver.java) 管理世代、单线程启动、错误处理与退出。[诊断模块](../src/main/java/com/tonywww/jeioptimize/instrumentation/JeiOptStartupDiagnostics.java) 管理启动日志、注册统计与计时。 |
-| 能力 | [启动契约](../src/main/java/com/tonywww/jeioptimize/StartupMixinContracts.java) 一次判定生命周期、插件路由和发布变体。选择顺序不影响结果。注入后检查实际调用，发现缺失时关闭异步。可独立工作的同步生命周期和插件包装保留。 |
-| 发布 | [启动执行器](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptExecutors.java) 在任务结束时释放该任务的回调与安装动作。[发布协调器](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptRuntimePublication.java) 在索引完成后让客户端串行执行回调、安装 runtime、更新现代版运行标志、刷新网格。 |
+| 资源与索引 | [ResourceRevision](../src/main/java/com/tonywww/jeioptimize/core/runtime/ResourceRevision.java) 成为唯一修订号来源。原 Bootstrap 读写方法保留委托。索引构建器和诊断共用 [ElementAppender](../src/main/java/com/tonywww/jeioptimize/core/index/client/ElementAppender.java)，原嵌套接口保留为子接口。 |
+| 启动 | [启动驱动](../src/main/java/com/tonywww/jeioptimize/platform/jei/client/JeiOptStartupDriver.java) 管理世代、单线程启动、错误处理与退出。[诊断模块](../src/main/java/com/tonywww/jeioptimize/core/diagnostics/client/JeiOptStartupDiagnostics.java) 管理启动日志、注册统计与计时。 |
+| 能力 | [启动契约](../src/main/java/com/tonywww/jeioptimize/platform/jei/selection/StartupMixinContracts.java) 一次判定生命周期、插件路由和发布变体。选择顺序不影响结果。注入后检查实际调用，发现缺失时关闭异步。可独立工作的同步生命周期和插件包装保留。 |
+| 发布 | [启动执行器](../src/main/java/com/tonywww/jeioptimize/core/runtime/client/JeiOptExecutors.java) 在任务结束时释放该任务的回调与安装动作。[发布协调器](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptRuntimePublication.java) 在索引完成后让客户端串行执行回调、安装 runtime、更新现代版运行标志、刷新网格。 |
 
 ### 结构验收
 
@@ -35,9 +37,9 @@
 
 - **首次升级**　早期选择先读 `justenoughthreads-client.toml`，仅在确认文件不存在时读取 `jei_optimize-client.toml`。加载器负责稍后的复制。早期未选中的 Mixin 需重启才能启用。启动快照中的配置按世代读取，GTCEu 在准备批次时再检查运行期开关。
 - **异步回退**　验证 `start/stop` 签名、`Sending Runtime` 对应的回调、唯一的 `Internal.setRuntime` 及现代版随后的 `running=true`。缺失、重复或次序不符时保留 JEI 同步启动。`.105` 和 `.111` 的单参数搜索写入接口保留原生过滤器。
-- **多个过滤器**　[构建器](../src/main/java/com/tonywww/jeioptimize/index/AsyncIngredientFilterBuilder.java) 单独跟踪各个构建，同一搜索对象拒绝第二个活动写入者。进度累计，全部安装成功才释放该批的等待者。后来的插件可以打开新的发布屏障。
-- **取消与重入**　[客户端队列](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptClientTickQueue.java) 记录世代、清空次数与所属 future。清空时在锁外取消，终止的任务和过期的 compact 不会重新入队。旧启动请求不能替换新启动。清理步骤独立收集异常，检测到新世代后停止操作。
-- **安装期间重载**　[过滤器发布](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptFilterBootstrap.java) 在客户端捕获连接、语言和资源修订，安装后按需重建，再刷新。每个可能重入的步骤之后都检查世代和连接。Legacy 和 Modern 在 GUI 注册之外的启动线程分支也走同一路径，只有启动线程可以等待。
+- **多个过滤器**　[构建器](../src/main/java/com/tonywww/jeioptimize/core/index/client/AsyncIngredientFilterBuilder.java) 单独跟踪各个构建，同一搜索对象拒绝第二个活动写入者。进度累计，全部安装成功才释放该批的等待者。后来的插件可以打开新的发布屏障。
+- **取消与重入**　[客户端队列](../src/main/java/com/tonywww/jeioptimize/core/runtime/client/JeiOptClientTickQueue.java) 记录世代、清空次数与所属 future。清空时在锁外取消，终止的任务和过期的 compact 不会重新入队。旧启动请求不能替换新启动。清理步骤独立收集异常，检测到新世代后停止操作。
+- **安装期间重载**　[过滤器发布](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptFilterBootstrap.java) 在客户端捕获连接、语言和资源修订，安装后按需重建，再刷新。每个可能重入的步骤之后都检查世代和连接。Legacy 和 Modern 在 GUI 注册之外的启动线程分支也走同一路径，只有启动线程可以等待。
 
 ## 基础验证
 

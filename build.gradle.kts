@@ -188,33 +188,38 @@ val compileTooltipTests = tasks.register<JavaCompile>("compileTooltipTests") {
     })
 }
 val tooltipTests = listOf(
-    "instrumentation.TooltipMemoryDiagnosticsTest",
-    "config.TooltipPluginThreadPolicyTest",
-    "content.TooltipContentFilterTest",
-    "integration.TooltipMineColoniesAttributesTest",
-    "index.TooltipDeferredStorageTest",
-    "index.TooltipDirectSearchStorageTest",
-    "runtime.TooltipUiRefreshBatchTest",
-    "index.TooltipPipelineTest",
-    "runtime.TooltipBuildGateTest",
-    "runtime.TooltipStartupThreadGuardTest",
-    "recipe.TooltipRecipeLifecycleTest",
-    "index.TooltipBackendTest",
-    "index.TooltipUidCompatibilityTest",
-    "runtime.TooltipCaptureContextTest",
-    "index.TooltipSearchIndexTest",
-    "TooltipAbiTest",
-    "TooltipGuiRenderGuardTest"
+    "TooltipArchitectureTest",
+    "core.diagnostics.TooltipMemoryDiagnosticsTest",
+    "platform.runtime.client.TooltipPluginThreadPolicyTest",
+    "content.ingredients.TooltipContentFilterTest",
+    "compat.minecolonies.TooltipMineColoniesAttributesTest",
+    "platform.index.client.TooltipDeferredStorageTest",
+    "platform.index.client.TooltipDirectSearchStorageTest",
+    "platform.publication.client.TooltipUiRefreshBatchTest",
+    "core.index.TooltipPipelineTest",
+    "core.publication.client.TooltipBuildGateTest",
+    "core.runtime.client.TooltipStartupThreadGuardTest",
+    "core.recipe.TooltipRecipeLifecycleTest",
+    "platform.index.client.TooltipBackendTest",
+    "platform.recipe.TooltipUidCompatibilityTest",
+    "core.runtime.TooltipCaptureContextTest",
+    "core.index.TooltipSearchIndexTest",
+    "platform.jei.selection.TooltipAbiTest",
+    "platform.jei.selection.TooltipGuiRenderGuardTest"
 ).map { testClass ->
     tasks.register<JavaExec>("run" + testClass.substringAfterLast('.')) {
         dependsOn(compileTooltipTests)
         classpath = files(compileTooltipTests.flatMap { it.destinationDirectory }) +
             sourceSets.main.get().output + sourceSets.main.get().compileClasspath
         mainClass.set("com.tonywww.jeioptimize.$testClass")
-        if (testClass == "TooltipAbiTest") {
+        if (testClass == "TooltipArchitectureTest") {
+            classpath(rootProject.file("src/test/resources"))
+            systemProperty("jet.architecture.root", rootProject.projectDir.absolutePath)
+        } else if (testClass == "platform.jei.selection.TooltipAbiTest") {
+            dependsOn("runTooltipArchitectureTest")
             classpath(rootProject.file("src/test/resources"))
         }
-        if (testClass == "integration.TooltipMineColoniesAttributesTest" && loader == ModPlatform.FORGE) {
+        if (testClass == "compat.minecolonies.TooltipMineColoniesAttributesTest" && loader == ModPlatform.FORGE) {
             args("--native-attributes")
         }
         javaLauncher.set(javaToolchains.launcherFor {

@@ -130,6 +130,8 @@ The [0.15.0 implementation report](docs/implementation-0.14.11.md) includes pair
 
 ## Building
 
+See [FI architecture and package ownership](ARCHITECTURE.md) for the shared source layout, platform adapters and client boundaries. Run `./gradlew architectureCheck` to check all three targets without launching Minecraft. The normal build runs these checks too.
+
 Run Gradle on JDK 21 or newer. The Forge (1.20.1) target compiles to Java 17, NeoForge (1.21.1) to Java 21, and NeoForge (26.1.2) to Java 25. A JDK 25 toolchain must be available to build the 26.1.2 target.
 
     ./gradlew build

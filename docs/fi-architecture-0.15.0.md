@@ -2,7 +2,7 @@
 
 2026-12-30 · 审查基点 `b60df73` · 范围为三个 Stonecutter 节点的主源码、测试、资源、构建脚本和本地成品 JAR。本文是设计提案，未移动生产类或改变默认配置。性能实验见[CPU 与稳定性评估](cpu-stability-0.15.0.md)。
 
-> 后续进展见 [FI P0–P2 实施与验证记录](fi-p0-p2.md)。下文保留重构前的观察、数据和建议。
+> 后续进展见 [FI P0–P2](fi-p0-p2.md) 和 [严格 FI 分包](fi-strict.md)。下文保留重构前的观察、数据和建议，源码链接指向当前类。
 
 ## 决策
 
@@ -21,7 +21,7 @@
 ## 项目实际如何运行
 
 - [settings.gradle.kts](../settings.gradle.kts) 选择三个节点。[stonecutter.gradle.kts](../stonecutter.gradle.kts) 的提交节点是 Forge，`>=26.1` 有五条全局文本替换，包括 Java 名称和 JVM 描述符。Forge 1.20.1 / Java 17 和 NeoForge 1.21.1 / Java 21 共用 [Loom 脚本](../build.gradle.kts)，NeoForge 26.1.2 / Java 25 用[单独的构建脚本](../build-neoforge26.gradle.kts)。编译基准 JEI 分别为 15.20.0.120、19.27.0.340、29.43.0.107。
-- **加载期**由 [JeiOptMixinPlugin](../src/main/java/com/tonywww/jeioptimize/JeiOptMixinPlugin.java) 读早期配置和目标字节码，使用 `MixinRequirements`、`MixinFeatureGroups`、`FilterMixinContracts` 选择兼容变体，写入 `JeiOptCompatibilityState`。之后 `@Mod JeiOptimize` 注册客户端配置。选择器不能依赖已完成初始化的配置、Minecraft 实例或可选模组类。
+- **加载期**由 [JeiOptMixinPlugin](../src/main/java/com/tonywww/jeioptimize/platform/jei/selection/JeiOptMixinPlugin.java) 读早期配置和目标字节码，使用 `MixinRequirements`、`MixinFeatureGroups`、`FilterMixinContracts` 选择兼容变体，写入 `JeiOptCompatibilityState`。之后 `@Mod JeiOptimize` 注册客户端配置。选择器不能依赖已完成初始化的配置、Minecraft 实例或可选模组类。
 - **启动期**由 `JeiStarterMixin` 开启新世代并清理旧任务。符合条件时单一后台线程按原顺序调用 JEI。插件的线程策略由 `PluginCallerMixin`、`JeiMainThreadPluginPolicy` 和配置决定。需访问客户端的插件切回主线程。原版配方预解析默认关闭。提高 `workerThreads` 不会并行运行插件。
 - **索引期**有 Legacy、Modern、Factory、Incremental 和 Direct 五条适配路径。以实际构造器、调用点和写入接口决定路径。同一个 Minecraft 节点内也有变体。`JeiOptClientTickQueue` 在客户端 tick 尾部驱动写入。原生构建器收尾、Lucene 刷新和实验性 tooltip 管线的语义不同。直接构造路径把构造出来的同一个搜索对象逐步填满，不能假定所有路径都实现了防止任意外部读取的双缓冲。
 - **发布期**先完成索引、校验资源状态、刷新过滤器，然后由启动线程等候发布条件。客户端串行执行 `onRuntimeAvailable`，安装 runtime，再合并刷新网格。现代变体还要写 `running`。输入、绘制和书签守卫跨越这个窗口。`@JeiPlugin` 回调与 runtime 实际安装、侧栏可操作是三个不同时间点。
@@ -82,9 +82,9 @@ flowchart LR
 | 按顺序模拟的改动 | 必须保留的行为 | 剩余类级分量大小 |
 |---|---|---|
 | 1. 将 `MOD_ID` 与同一个日志实例下沉到 `core.ModInfo`，入口可保留旧字段作委托 | 早期选择不触发加载器初始化，保持日志类别和配置路径 | 7 |
-| 2. 解除 [Executors](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptExecutors.java#L78) 对发布类的清理调用。让启动任务持有待发布回调，或由装配层包装任务的 `finally` | 成功、异常、取消都在原启动线程移除回调，任务线程复用时不会遗留旧值 | 2、2 |
-| 3. 下沉单一 `ResourceRevision`。让 [TooltipFilterBuild](../src/main/java/com/tonywww/jeioptimize/index/TooltipFilterBuild.java#L46)、IndexReloadCheck、Celestial、Productive Trees、SFM 与发布层读同一来源 | 资源重载开始时递增一次，世代和连接校验仍然独立 | 2 |
-| 4. 抽出 [ElementAppender](../src/main/java/com/tonywww/jeioptimize/index/TooltipSearchShadow.java#L156) 为索引模块的小接口，消除诊断类对构建器内部类型的回指 | 保留原追加时机、泛型、异常、客户端线程与诊断关闭时的直接路径 | 无 |
+| 2. 解除 [Executors](../src/main/java/com/tonywww/jeioptimize/core/runtime/client/JeiOptExecutors.java) 对发布类的清理调用。让启动任务持有待发布回调，或由装配层包装任务的 `finally` | 成功、异常、取消都在原启动线程移除回调，任务线程复用时不会遗留旧值 | 2、2 |
+| 3. 下沉单一 `ResourceRevision`。让 [TooltipFilterBuild](../src/main/java/com/tonywww/jeioptimize/core/index/client/TooltipFilterBuild.java)、IndexReloadCheck、Celestial、Productive Trees、SFM 与发布层读同一来源 | 资源重载开始时递增一次，世代和连接校验仍然独立 | 2 |
+| 4. 抽出 [ElementAppender](../src/main/java/com/tonywww/jeioptimize/core/index/client/TooltipSearchShadow.java) 为索引模块的小接口，消除诊断类对构建器内部类型的回指 | 保留原追加时机、泛型、异常、客户端线程与诊断关闭时的直接路径 | 无 |
 
 这是对边的替换模拟。三份成品图上同样可以消掉两个类级环。若仍按原包聚合，最大包级分量还剩 7 个包。按候选表把能力状态、搜索 accessor、第三方 accessor、发布层和启动装配分别归到对应模块，改动前还有 `entry ↔ config` 和 `runtime ↔ publication ↔ search` 两组可互达模块。执行四步模拟后，四张图的模块循环和 R1、R2 均为零。真实迁移后必须重跑检查，不能把推演结果当验收记录。
 

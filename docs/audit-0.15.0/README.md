@@ -2,6 +2,8 @@
 
 这些文件放在文档目录，不加入生产或测试源码集。[架构方案](../fi-architecture-0.15.0.md)和[性能评估](../cpu-stability-0.15.0.md)给出结论。以下均在仓库根目录执行。不要把个人存档用于压测。
 
+> [当前检查](../../ARCHITECTURE.md)使用仓库根目录的 `./gradlew architectureCheck`。下方 `layers.txt`、依赖边和 ABI 表记录迁移前的快照。重放历史审查时使用对应版本的源码。两份 Java 存储探针的 import 已更新到[新位置](../fi-package-map.tsv)。
+
 ## 依赖和 ABI
 
 - [layers.txt](layers.txt) 使用 FI ArchitectureCheck 的规则格式，以当前类名表达目标归属。使用 FI 模板时把检查器的包替换为 `com.tonywww.jeioptimize`，在临时目录编译。用 `--layers docs/audit-0.15.0/layers.txt --no-moves --references` 导出有向边，用 `--list` 预检 R1，并用空基线核对 R2。此表没有为 R3、R4 的项目化改造配置豁免。布局和版本检查仍需按主报告适配。
@@ -85,7 +87,7 @@ java docs/audit-0.15.0/ClientSummary.java cpu "$out/run01" "$out/run02" "$out/ru
 
 ### 重载、旧版与失败用例
 
-重复客户端步骤时每轮都用新副本。重载组额外提供 `-PcompatTest.reloadDuringIndex=true`，把分批预算改为 1 ms、进度粒度改为 100，增加触发窗口。必须同时看到 `JET benchmark reloading during indexing`、`index verified`、`missing=0` 和 120 次查询完成的标记。该测试由 [IndexReloadCheck](../../src/main/java/com/tonywww/jeioptimize/instrumentation/IndexReloadCheck.java) 比较同一客户端内元素的对象身份，并在字段可用时核对缓存的键集合。不能证明跨进程排序、额外组件或所有插件回调均正确。
+重复客户端步骤时每轮都用新副本。重载组额外提供 `-PcompatTest.reloadDuringIndex=true`，把分批预算改为 1 ms、进度粒度改为 100，增加触发窗口。必须同时看到 `JET benchmark reloading during indexing`、`index verified`、`missing=0` 和 120 次查询完成的标记。该测试由 [IndexReloadCheck](../../src/main/java/com/tonywww/jeioptimize/dev/client/IndexReloadCheck.java) 比较同一客户端内元素的对象身份，并在字段可用时核对缓存的键集合。不能证明跨进程排序、额外组件或所有插件回调均正确。
 
 旧版组使用 Forge 的 `-Pjei.runtime.1.20.1=15.20.0.105`，不传较新版本的 MezzConfig 和重载参数。先用默认查询脚本，再额外指定 `"-PcompatTest.tooltipPrefix=#"`。对照 JEI 配置和实际命中数，核实启动版本、原生过滤回退、侧栏和提示搜索。这里的启动测试与对字节码运行 `TooltipAbiTest` 的断言分别计数。要重现断言验证，在独立副本里仅把 `TooltipAbiTest` 第 263 和 330 行的 .111 条件扩展到精确文件名 `jei-1.20.1-forge-15.20.0.105.jar`，用原测试类路径编译，并把临时输出目录放到类路径最前，再运行 21 个 Forge 样本。`jei-abi.csv` 始终记录仓库原始测试结果。
 

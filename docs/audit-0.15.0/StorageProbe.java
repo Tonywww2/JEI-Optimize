@@ -1,4 +1,4 @@
-import com.tonywww.jeioptimize.index.DirectSearchStorages;
+import com.tonywww.jeioptimize.platform.index.client.DirectSearchStorages;
 import com.sun.management.ThreadMXBean;
 import mezz.jei.common.search.LuceneSearchStorage;
 

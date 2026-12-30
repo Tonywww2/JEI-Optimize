@@ -2,7 +2,7 @@
 
 2026-12-30 · 审查基点 `b60df73` · [架构与分期方案](fi-architecture-0.15.0.md) · [复测方法和原始表](audit-0.15.0/README.md)
 
-> 后续进展见 [FI P0–P2 实施与验证记录](fi-p0-p2.md)。下文保留重构前的观察、数据和建议。
+> 后续进展见 [FI P0–P2](fi-p0-p2.md) 和 [严格 FI 分包](fi-strict.md)。下文保留重构前的观察、数据和建议，源码链接指向当前类。
 
 ## 结论
 
@@ -16,7 +16,7 @@
 
 ### 如何读数
 
-使用现有 [JeiOptBenchmark](../src/main/java/com/tonywww/jeioptimize/instrumentation/JeiOptBenchmark.java#L73) 和 [JFR 分析器](../scripts/AnalyzeTooltipJfr.java)，每轮独立启动 JVM，自动进入同一测试世界的全新副本，自动打开背包。以日志 `Starting JEI...` 为共同起点。异步组在启动线程里输出此行，因此提交任务到线程开始间的极短调度间隔未计入。以下均为毫秒。
+使用现有 [JeiOptBenchmark](../src/main/java/com/tonywww/jeioptimize/dev/client/JeiOptBenchmark.java) 和 [JFR 分析器](../scripts/AnalyzeTooltipJfr.java)，每轮独立启动 JVM，自动进入同一测试世界的全新副本，自动打开背包。以日志 `Starting JEI...` 为共同起点。异步组在启动线程里输出此行，因此提交任务到线程开始间的极短调度间隔未计入。以下均为毫秒。
 
 | 模式 | 总开关 | 异步启动 | 两个分批开关 | 用来判断什么 |
 |---|---|---|---|---|
@@ -89,9 +89,9 @@ on 相对 off 的自动背包早 886 ms，侧栏晚 750 ms。on 相对 native �
 
 ## 单次写入为什么能超过 10 ms
 
-[客户端队列](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptClientTickQueue.java#L66)在任务边界检查截止时间，[逐条构建器](../src/main/java/com/tonywww/jeioptimize/index/AsyncIngredientFilterBuilder.java#L95)在条目间再次检查。`ingredientFilterChunkSize` 控制进度粒度。[存储收尾](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptFilterBootstrap.java#L202)在单次调用返回后才能知道用时，第一项不足 1 ms 且余量超过 1 ms 才尝试第二项。调低预算或把 500 改成 100 都不能打断正在执行的写入。
+[客户端队列](../src/main/java/com/tonywww/jeioptimize/core/runtime/client/JeiOptClientTickQueue.java)在任务边界检查截止时间，[逐条构建器](../src/main/java/com/tonywww/jeioptimize/core/index/client/AsyncIngredientFilterBuilder.java)在条目间再次检查。`ingredientFilterChunkSize` 控制进度粒度。[存储收尾](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptFilterBootstrap.java)在单次调用返回后才能知道用时，第一项不足 1 ms 且余量超过 1 ms 才尝试第二项。调低预算或把 500 改成 100 都不能打断正在执行的写入。
 
-对照 15.74.0.228 的字节码，[DirectSearchStorages.flush](../src/main/java/com/tonywww/jeioptimize/index/DirectSearchStorages.java) 送入 32,767 字节的字符串。`LuceneSearchStorage.getSearchResults` 先执行 `refresh()`，再检查 32,766 字节上限。待写记录在 refresh 中交给 IndexWriter，随后更新读取器。长字符串在该实现上会跳过真正的查询。第三方包装存储不一定遵循同样的顺序。
+对照 15.74.0.228 的字节码，[DirectSearchStorages.flush](../src/main/java/com/tonywww/jeioptimize/platform/index/client/DirectSearchStorages.java) 送入 32,767 字节的字符串。`LuceneSearchStorage.getSearchResults` 先执行 `refresh()`，再检查 32,766 字节上限。待写记录在 refresh 中交给 IndexWriter，随后更新读取器。长字符串在该实现上会跳过真正的查询。第三方包装存储不一定遵循同样的顺序。
 
 ### 隔离 CPU 试验
 
@@ -145,7 +145,7 @@ on 相对 off 的自动背包早 886 ms，侧栏晚 750 ms。on 相对 native �
 
 另用三份世界副本把预算降到 1 ms、进度粒度改为 100，在进度约 10%–12% 时主动调用资源重载，给重载留出与构建重叠的时间。每节点一次。三轮均在索引阶段完成了重载，分批日志 `fallback=false`，侧栏绘出，120 次查询的计数序列与各自对照组一致。没有把这些故障场景的时间混入上面的性能统计。
 
-| 版本 | [对象身份检查](../src/main/java/com/tonywww/jeioptimize/instrumentation/IndexReloadCheck.java#L48) | 独立 infoCache 键 | 缺失对象 | 重载时 JEI 日志中的单次过滤重建 |
+| 版本 | [对象身份检查](../src/main/java/com/tonywww/jeioptimize/dev/client/IndexReloadCheck.java) | 独立 infoCache 键 | 缺失对象 | 重载时 JEI 日志中的单次过滤重建 |
 |---|---:|---:|---:|---:|
 | Forge 1.20.1 | 2,644 | 2,644 | 0 | 325.3 ms |
 | NeoForge 1.21.1 | 1,688 | 此实现无该字段 | 0 | 16.59 ms |
@@ -155,15 +155,15 @@ on 相对 off 的自动背包早 886 ms，侧栏晚 750 ms。on 相对 native �
 
 ### 已验证的边界
 
-1. **异步启动条件没有覆盖整个发布序列，优先补强。** [选择器](../src/main/java/com/tonywww/jeioptimize/JeiOptMixinPlugin.java#L729)首先看 `PluginCaller`。在 15.20.0.120 和 15.74.0.228 的内存 ASM 副本中，分别改名 `setRuntime` 调用、替换 `Sending Runtime` 常量，以及在现代版改掉 `running` 写入目标。选择器仍报告 `asyncStartupSupported=true`。作为对照，移除 `callOnPlugins` 后它会关闭异步。未改写任何发行 JAR。实际抽查 44 包均含符合预期的指令序列，16 个旧变体、28 个新变体。这个风险主要面向未来 ABI 漂移或其他 Mixin 改写。先加反例测试和按组回退，再抽取实现。
-2. **同一世代的两个构建可以相互取消。** [构建器](../src/main/java/com/tonywww/jeioptimize/index/AsyncIngredientFilterBuilder.java#L79)用单个全局 `IN_FLIGHT`，而[发布屏障](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptFilterBuildGate.java)允许登记多个 future。隔离试验在同一世代提交两个空构建并登记，两次之间不推进 tick。第一个立即被取消，模拟第二个成功后，组合 future 仍异常完成。未在正常客户端复现双构建。先在真实场景统计重入，明确同一过滤器替换与两个独立过滤器的语义。独立构建按实例与世代跟踪，过期任务不得取消新任务，最终屏障仍要传播真实失败。
-3. **清空 tick 队列不等于取消等待者。** 让真实启动执行器调用 [awaitNextClientTick](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptClientTickQueue.java#L38)，待入队后只执行 clear，250 ms 内未退出。额外调用 `cancelJeiStart` 后 1 秒内退出。当前正常停止流程已先取消启动，不能称为已证实的断线死锁。建议让等待任务带世代和取消处理，清队列时锁外完成取消。已终止的 barrier 出队后必须视为处理完毕。对延迟 compact 一并做旧世代丢弃测试。
-4. **旧版测试预期遗漏。** [44 份真实包](audit-0.15.0/jei-abi.csv)中 43 份通过原版 `TooltipAbiTest`。15.20.0.105 失败在[第 334 行](../src/test/java/com/tonywww/jeioptimize/TooltipAbiTest.java#L334)。`javap` 证实 .105 与 .111 的 add/addAll 均只有一个参数且旧网格缺少 isActive，.120 的写入方法有管理器参数。直接调用 `shouldApplyMixin` 时，.105 与 .111 的旧过滤器和网格均返回 false，.120 均为 true。
-   - 建议给 .105 补明确的安全回退断言，保留 .120 正向断言。我在 `build` 的独立副本中只把 .105 纳入[第 263 行的网格](../src/test/java/com/tonywww/jeioptimize/TooltipAbiTest.java#L263)和第 330 行的旧写入接口回退断言，用这份测试重跑 21 个 Forge 包，全部通过。仓库测试保持原样。
+1. **异步启动条件没有覆盖整个发布序列，优先补强。** [选择器](../src/main/java/com/tonywww/jeioptimize/platform/jei/selection/JeiOptMixinPlugin.java)首先看 `PluginCaller`。在 15.20.0.120 和 15.74.0.228 的内存 ASM 副本中，分别改名 `setRuntime` 调用、替换 `Sending Runtime` 常量，以及在现代版改掉 `running` 写入目标。选择器仍报告 `asyncStartupSupported=true`。作为对照，移除 `callOnPlugins` 后它会关闭异步。未改写任何发行 JAR。实际抽查 44 包均含符合预期的指令序列，16 个旧变体、28 个新变体。这个风险主要面向未来 ABI 漂移或其他 Mixin 改写。先加反例测试和按组回退，再抽取实现。
+2. **同一世代的两个构建可以相互取消。** [构建器](../src/main/java/com/tonywww/jeioptimize/core/index/client/AsyncIngredientFilterBuilder.java)用单个全局 `IN_FLIGHT`，而[发布屏障](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptFilterBuildGate.java)允许登记多个 future。隔离试验在同一世代提交两个空构建并登记，两次之间不推进 tick。第一个立即被取消，模拟第二个成功后，组合 future 仍异常完成。未在正常客户端复现双构建。先在真实场景统计重入，明确同一过滤器替换与两个独立过滤器的语义。独立构建按实例与世代跟踪，过期任务不得取消新任务，最终屏障仍要传播真实失败。
+3. **清空 tick 队列不等于取消等待者。** 让真实启动执行器调用 [awaitNextClientTick](../src/main/java/com/tonywww/jeioptimize/core/runtime/client/JeiOptClientTickQueue.java)，待入队后只执行 clear，250 ms 内未退出。额外调用 `cancelJeiStart` 后 1 秒内退出。当前正常停止流程已先取消启动，不能称为已证实的断线死锁。建议让等待任务带世代和取消处理，清队列时锁外完成取消。已终止的 barrier 出队后必须视为处理完毕。对延迟 compact 一并做旧世代丢弃测试。
+4. **旧版测试预期遗漏。** [44 份真实包](audit-0.15.0/jei-abi.csv)中 43 份通过原版 `TooltipAbiTest`。15.20.0.105 失败在[第 334 行](../src/test/java/com/tonywww/jeioptimize/platform/jei/selection/TooltipAbiTest.java)。`javap` 证实 .105 与 .111 的 add/addAll 均只有一个参数且旧网格缺少 isActive，.120 的写入方法有管理器参数。直接调用 `shouldApplyMixin` 时，.105 与 .111 的旧过滤器和网格均返回 false，.120 均为 true。
+   - 建议给 .105 补明确的安全回退断言，保留 .120 正向断言。我在 `build` 的独立副本中只把 .105 纳入[第 263 行的网格](../src/test/java/com/tonywww/jeioptimize/platform/jei/selection/TooltipAbiTest.java)和第 330 行的旧写入接口回退断言，用这份测试重跑 21 个 Forge 包，全部通过。仓库测试保持原样。
    - 两轮 .105 客户端均明确保留原生过滤，加载 2,641 条，侧栏绘出，各完成 120 次查询。该版用 `#` 搜物品提示，`$` 搜标签。第一次按脚本默认搜索 `$attack` 返回 0，第二次改为 `#attack` 返回 72，`#durability` 返回 3。这里 `budgetedIngredientFilter=true` 反映配置意图，不能用它单独证明实际走了分批。
 
-5. **旧配置首次迁移的开关不一致。** 用 0.15.0 已编译的 [EarlyMixinConfig](../src/main/java/com/tonywww/jeioptimize/EarlyMixinConfig.java#L21) 启动独立 JVM。只提供 `config/jei_optimize-client.toml`，将 `general.enabled` 和 `syncOptimizations.batchGtceuRecipeRegistration` 都置为 false。解析旧文件能读出两个 false，首次选择却得到两个 true。模拟[稍后迁移](../src/main/java/com/tonywww/jeioptimize/config/JeiOptConfig.java#L450)复制到新名，同一 JVM 内仍为 true，下个 JVM 才读到 false。原因是早期只查新文件且静态保留首次结果。
-   - [GTCEu 注入](../src/main/java/com/tonywww/jeioptimize/mixin/compat/GtceuRecipeRegistrationMixin.java#L31)及其批处理器也没有再读运行期开关。该联动的实际表现未经装包验证。
+5. **旧配置首次迁移的开关不一致。** 用 0.15.0 已编译的 [EarlyMixinConfig](../src/main/java/com/tonywww/jeioptimize/platform/jei/selection/EarlyMixinConfig.java) 启动独立 JVM。只提供 `config/jei_optimize-client.toml`，将 `general.enabled` 和 `syncOptimizations.batchGtceuRecipeRegistration` 都置为 false。解析旧文件能读出两个 false，首次选择却得到两个 true。模拟[稍后迁移](../src/main/java/com/tonywww/jeioptimize/platform/config/PlatformConfig.java)复制到新名，同一 JVM 内仍为 true，下个 JVM 才读到 false。原因是早期只查新文件且静态保留首次结果。
+   - [GTCEu 注入](../src/main/java/com/tonywww/jeioptimize/platform/mixin/compat/gtceu/GtceuRecipeRegistrationMixin.java)及其批处理器也没有再读运行期开关。该联动的实际表现未经装包验证。
    - 应先读新文件，仅当它不存在时回读旧文件，迁移写入仍由加载器配置阶段负责。测试新旧并存、只有旧文件、不可读、BOM、禁用首启和二次启动。分别说明需要重启的开关、按世代冻结的开关和可即时生效的开关。
 
 ### 代码审查发现的风险
@@ -172,11 +172,11 @@ on 相对 off 的自动背包早 886 ms，侧栏晚 750 ms。on 相对 native �
 
 | 优先级 | 具体位置与风险 | 建议与验收 |
 |---|---|---|
-| 高 | [Legacy](../src/main/java/com/tonywww/jeioptimize/mixin/IngredientFilterMixin.java#L127) 和 [Modern](../src/main/java/com/tonywww/jeioptimize/mixin/IngredientFilterModernMixin.java#L164) 在不能走统一延迟提交、但仍从启动线程构造时，会等待后直接赋值并使缓存失效。该分支缺少常规 [FilterPublication](../src/main/java/com/tonywww/jeioptimize/runtime/JeiOptFilterBootstrap.java#L273) 的客户端线程、连接与重载复核 | 先统计该分支是否会命中，包含第三方构造过滤器的场景。强制在完成前重载或断线，保证旧结果不写回、新连接可启动。若分支确实可达，统一使用客户端提交。不能在持锁的客户端上反向等待 |
+| 高 | [Legacy](../src/main/java/com/tonywww/jeioptimize/platform/mixin/IngredientFilterMixin.java) 和 [Modern](../src/main/java/com/tonywww/jeioptimize/platform/mixin/IngredientFilterModernMixin.java) 在不能走统一延迟提交、但仍从启动线程构造时，会等待后直接赋值并使缓存失效。该分支缺少常规 [FilterPublication](../src/main/java/com/tonywww/jeioptimize/core/publication/client/JeiOptFilterBootstrap.java) 的客户端线程、连接与重载复核 | 先统计该分支是否会命中，包含第三方构造过滤器的场景。强制在完成前重载或断线，保证旧结果不写回、新连接可启动。若分支确实可达，统一使用客户端提交。不能在持锁的客户端上反向等待 |
 | 高 | Direct 在同一搜索对象上逐条写入。内置输入、绘制和插件顺序能挡住典型访问，但无法单凭屏障证明持有对象的第三方访问不到半成品 | 分别在开始、写入一半、刷新、安装 runtime 的时点插入读取与增删事件。比较完整结果和最终缓存。若确有外部读取窗口，才评估独立对象交换或按世代重放变更的内存代价 |
-| 中高 | [Celestial 缓存](../src/main/java/com/tonywww/jeioptimize/integration/CelestialForgeReinforceCache.java#L33)复制后取全局世代，条目未记录资源修订。[输入池](../src/main/java/com/tonywww/jeioptimize/integration/CelestialForgeReinforceInputPool.java#L67)持锁时枚举候选、构造物品、反射调用外部判断并复制。重载或取消与耗时计算交错有旧结果回填或清理等待的可能 | 参考 [Productive Trees](../src/main/java/com/tonywww/jeioptimize/integration/ProductiveTreesStripperToolCache.java#L17)，在计算前捕获任务所属世代、修订和来源。锁只保护查找与写回，回调在安全线程锁外执行，写回前复核。测试变更来源但大小相同、计算中途清空、回调重入 |
-| 中 | [清理清单](../src/main/java/com/tonywww/jeioptimize/integration/JeiOptStartupDriver.java#L83)串行调用，外层一次捕获异常，中间一个失败会跳过余项。[延迟 compact](../src/main/java/com/tonywww/jeioptimize/mixin/RecipeManagerInternalCompactMixin.java#L26)用实例方法引用入队，未自带世代 | 清理顺序保持显式，关键屏障、队列和线程池在失败后仍清理，记录首个异常及附带异常。任务标明所属世代。同一 manager 同一世代只有经证实重复且中间无必要状态变化才合并。连续断线重进检查线程、队列和旧实例引用 |
-| 中 | [配置快照](../src/main/java/com/tonywww/jeioptimize/config/JeiOptConfigSnapshot.java)覆盖部分功能，另一些在配方或事件执行时读实时配置。混合使用使一次启动中的开关语义不够清楚 | 给每个开关标记读取时点。测试构建过半时切换配置、退出后再进入。保留两个分批键的兼容性与现有默认值 |
+| 中高 | [Celestial 缓存](../src/main/java/com/tonywww/jeioptimize/compat/celestialforge/CelestialForgeReinforceCache.java)复制后取全局世代，条目未记录资源修订。[输入池](../src/main/java/com/tonywww/jeioptimize/compat/celestialforge/CelestialForgeReinforceInputPool.java)持锁时枚举候选、构造物品、反射调用外部判断并复制。重载或取消与耗时计算交错有旧结果回填或清理等待的可能 | 参考 [Productive Trees](../src/main/java/com/tonywww/jeioptimize/compat/productivetrees/client/ProductiveTreesStripperToolCache.java)，在计算前捕获任务所属世代、修订和来源。锁只保护查找与写回，回调在安全线程锁外执行，写回前复核。测试变更来源但大小相同、计算中途清空、回调重入 |
+| 中 | [清理清单](../src/main/java/com/tonywww/jeioptimize/platform/jei/client/JeiOptStartupDriver.java)串行调用，外层一次捕获异常，中间一个失败会跳过余项。[延迟 compact](../src/main/java/com/tonywww/jeioptimize/platform/mixin/RecipeManagerInternalCompactMixin.java)用实例方法引用入队，未自带世代 | 清理顺序保持显式，关键屏障、队列和线程池在失败后仍清理，记录首个异常及附带异常。任务标明所属世代。同一 manager 同一世代只有经证实重复且中间无必要状态变化才合并。连续断线重进检查线程、队列和旧实例引用 |
+| 中 | [配置快照](../src/main/java/com/tonywww/jeioptimize/core/config/JeiOptConfigSnapshot.java)覆盖部分功能，另一些在配方或事件执行时读实时配置。混合使用使一次启动中的开关语义不够清楚 | 给每个开关标记读取时点。测试构建过半时切换配置、退出后再进入。保留两个分批键的兼容性与现有默认值 |
 
 ## 下一轮怎么做
 
@@ -189,12 +189,12 @@ on 相对 off 的自动背包早 886 ms，侧栏晚 750 ms。on 相对 native �
 | P1，减少 Direct 单次阻塞 | 给已知 Lucene 实现分别试验隔离首次初始化和分段刷新。只在确认底层支持时试。规模依据真实键数、字节量及已消耗 CPU。对未知包装和非 Lucene 存储验证长字符串的行为 | Forge 有直接证据，潜在收益高，代价是额外刷新及分配。单个预算值不适用于所有实现 | 同时比较最长帧、超过 50 ms 的累计时间、侧栏和首搜等待、总 CPU 与峰值堆。不得把阻塞移到第一次按键。失败或不兼容时沿用已知安全路径 |
 | P1，减少等待与重复提取 | 对收尾便宜的构建器记录每 tick 条目数、处理时间和空等时间，试验在保留渲染余量时利用当前预算。按语言、资源修订、提示模式和实际对象统计重复 tooltip 调用。重复率高才做有界的构建期缓存 | Factory 的收尾很短。大型包的物品提示工作有历史证据。缓存占用和可变回调是主要约束 | 保留主线程可见性、标签、物品提示事件及第三方回调。变更语言、隐藏状态、组件和资源后全量比对。失效逻辑不能把已修复的重复可见性判断带回来 |
 | P2，模组联动 | 在现版 ATM9 / ATM11 副本重测，先核对 MineColonies 复用率、目录展开次数和配方展示开销。Celestial 分离锁和外部回调 | 包间差异大，适合按模组开关独立发布。先测后改 | 对同一种职业、输入、标签和结果核验配方覆盖及焦点查询。附单模组开关的对照，禁止通过删除合法条目换取速度 |
-| P3，低优先级 | 非默认 [tooltip 管线](../src/main/java/com/tonywww/jeioptimize/index/TooltipIndexPipeline.java#L125)逐字符串同步检查，按批次检查取消的原型要测最坏退出延迟。默认构建器每条有原子计数，先证实单消费者再换普通游标 | 对默认 CPU 收益未知，远低于先定位长刷新和回调的价值 | 用大词条集测取消、背压、失败传播和分配。任何数据竞争或明显退出延迟都撤回改动 |
+| P3，低优先级 | 非默认 [tooltip 管线](../src/main/java/com/tonywww/jeioptimize/core/index/TooltipIndexPipeline.java)逐字符串同步检查，按批次检查取消的原型要测最坏退出延迟。默认构建器每条有原子计数，先证实单消费者再换普通游标 | 对默认 CPU 收益未知，远低于先定位长刷新和回调的价值 | 用大词条集测取消、背压、失败传播和分配。任何数据竞争或明显退出延迟都撤回改动 |
 
 ### 不建议先做的改动
 
 - `workerThreads` 只决定可用工作线程数，默认上限 8。插件仍按顺序启动。主线程等待、锁内外部调用和单次刷新不能靠加线程消除。已有 `hasWork` 快速返回，空队列轮询也缺少成为主要热点的证据。
-- [VanillaRecipeWarmup](../src/main/java/com/tonywww/jeioptimize/recipe/VanillaRecipeWarmup.java#L37) 默认关闭。复制配方列表后仍会触及真实 Recipe、Ingredient 和模组逻辑。26.1.2 对不可展开的自定义原料会抛异常，建议在预热路径先用 `canFlatten` 过滤，保持实际注册完整。没有证明线程安全和端到端收益前，不扩大并发范围。
+- [VanillaRecipeWarmup](../src/main/java/com/tonywww/jeioptimize/core/recipe/client/VanillaRecipeWarmup.java) 默认关闭。复制配方列表后仍会触及真实 Recipe、Ingredient 和模组逻辑。26.1.2 对不可展开的自定义原料会抛异常，建议在预热路径先用 `canFlatten` 过滤，保持实际注册完整。没有证明线程安全和端到端收益前，不扩大并发范围。
 - `tooltipSearchIndex` 默认关闭。`tooltipStringCache` 主要用于实验性构建回放，不能假设它能消除默认路径下所有提示调用。保留退役预热键原有行为，避免再建一套全量字符串索引。不要把代表项精简和激进过滤当作无损性能优化。
 
 ### 发布前复测

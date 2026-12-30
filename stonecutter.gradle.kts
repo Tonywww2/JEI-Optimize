@@ -39,6 +39,12 @@ val releaseChangelog by extra(
     )
 )
 
+tasks.register("architectureCheck") {
+    group = "verification"
+    description = "Checks FI source layout, dependencies and client bindings for each Stonecutter node."
+    dependsOn(stonecutter.tasks.named("runTooltipArchitectureTest").map { it.values })
+}
+
 tasks.register("verifyAllVersions") {
     group = "verification"
     description = "Builds and checks every loader before the first upload."

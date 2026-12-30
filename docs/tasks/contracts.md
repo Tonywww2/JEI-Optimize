@@ -20,6 +20,8 @@
 
 ## 2. Package Layout
 
+> CR-9 与 [CR-10](parallel-tasks.md#7-change-log-cr) 已更新实际的包名、入口和启动发布约定。以[当前 FI 说明](../../ARCHITECTURE.md)、[分层表](../../src/test/resources/architecture/layers.txt)和[类名映射](../fi-package-map.tsv)为准。下表和未实施的接口示例保留原始任务背景。
+
 | Package | Purpose | Owning stage |
 |---|---|---|
 | `com.tonywww.jeioptimize` | Mod entry and shared constants. | PB-4 |
@@ -156,9 +158,9 @@ Rules:
 
 Config file: `run/config/justenoughthreads-client.toml`.
 
-Implementation class: `com.tonywww.jeioptimize.config.JeiOptConfig`.
+Implementation class: `com.tonywww.jeioptimize.core.config.JeiOptConfig`.
 
-Feature facade: `com.tonywww.jeioptimize.config.JeiOptFeatureFlags`.
+Feature facade: `com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags`.
 
 ### 5.1 Boolean feature gates
 
@@ -363,8 +365,8 @@ call the original getter again. Keep diagnostics off for production performance 
 - Mixin class names must be recorded in [jei-targets.md](jei-targets.md) before being added to `justenoughthreads.mixins.json`.
 - Every behavior-changing injection starts with a feature flag check.
 - If feature is disabled, injection must return without changing JEI behavior.
-- Accessors/invokers live under `com.tonywww.jeioptimize.mixin.accessor`.
-- Registration diagnostics mixins live under `com.tonywww.jeioptimize.mixin.registration`.
+- Accessors/invokers live under `com.tonywww.jeioptimize.platform.mixin.accessor`.
+- Registration diagnostics mixins live under `com.tonywww.jeioptimize.platform.mixin.registration`.
 
 ## 10. Change Control
 

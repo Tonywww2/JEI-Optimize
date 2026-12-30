@@ -1,8 +1,12 @@
 # JEI 15.20.0.133 Mixin Target Verification
 
-Owner: agent1  
-Task: PA-1 / T0.1  
-Scope: Forge 1.20.1, JEI 15.20.0.133, current `justenoughthreads` loader mod.
+PA-1 / T0.1 · agent1 · Forge 1.20.1 · JEI 15.20.0.133 · `justenoughthreads`
+
+> CR-10 · 2026-12-30. The historical targets below are unchanged. The current external selector is
+> `com.tonywww.jeioptimize.platform.jei.selection.JeiOptMixinPlugin` and the Mixin root is
+> `com.tonywww.jeioptimize.platform.mixin`. The [complete old-to-new class list](../fi-package-map.tsv)
+> includes the mod-specific hook packages. The [client manifest](../../src/main/resources/justenoughthreads.mixins.json)
+> keeps the original order, with the same per-node filtering in the build scripts.
 
 ## 1. Evidence Sources
 
