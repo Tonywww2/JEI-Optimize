@@ -1,5 +1,8 @@
 package com.tonywww.jeioptimize.platform.index.client;
 
+import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
+import com.tonywww.jeioptimize.core.runtime.ResourceRevision;
 import com.tonywww.jeioptimize.platform.mixin.accessor.ElementSearchStorageAccessor;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.gui.ingredients.IListElementInfo;
@@ -7,57 +10,183 @@ import mezz.jei.gui.search.ElementPrefixParser;
 import mezz.jei.gui.search.ElementSearch;
 import mezz.jei.gui.search.IElementSearch;
 
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
 
-/**
- * Storage helpers for JEI builds that construct {@code ElementSearch} directly and store search strings
- * in Lucene.
- *
- * <p>JEI's Lucene storage only queues entries in {@code put} and writes the queue on the next search.
- * {@link #flush} searches for a token longer than Lucene's 32,766-byte term limit: the storage writes
- * its queue and then skips the query, because such a token can never match. Only the public
- * {@code ISearchStorage} method is used, so wrapped and plugin-provided storages are flushed the same way.
- */
+/** Client-owned handles into one search. A reload can replace the searchables during extraction. */
 public final class DirectSearchStorages {
-    static final String FLUSH_TOKEN = "x".repeat(32_767);
-    private static final Consumer<Object> IGNORE_RESULTS = ignored -> { };
+    private DirectSearchStorages() {}
 
-    private DirectSearchStorages() {
-    }
-
-    /** The storage behind every index of a search, in JEI's index order. */
-    public static List<Object> storagesOf(Object search) {
+    public static List<Index> storagesOf(Object search) {
         if (!(search instanceof ElementSearchStorageAccessor access)) {
             return List.of();
         }
-        List<Object> storages = new ArrayList<>();
-        for (Object searchable : access.jeiopt$prefixedSearchables().values()) {
+        Map<Object, Object> owners = access.jeiopt$prefixedSearchables();
+        List<Index> indexes = new ArrayList<>();
+        for (var entry : owners.entrySet()) {
+            Object searchable = entry.getValue();
+            if (searchable == null || !searchable.getClass().getName().equals("mezz.jei.common.search.PrefixedSearchable")) {
+                continue;
+            }
             try {
                 Object storage = searchable.getClass().getMethod("getSearchStorage").invoke(searchable);
-                if (storage != null) {
-                    storages.add(storage);
+                Object lucene = LuceneStorage.unwrap(storage);
+                if (lucene != null) {
+                    indexes.add(new Index(owners, entry.getKey(), searchable, lucene));
                 }
-            } catch (InvocationTargetException failure) {
-                throw rethrow(failure.getCause());
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException("JEI searchable ABI changed", failure);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+                // Leave an unrecognized storage to JEI's ordinary lazy refresh.
             }
         }
-        return storages;
+        return indexes;
     }
 
+    /** Also used by the standalone storage probe. Unknown implementations are never queried. */
     public static void flush(Object storage) {
-        try {
-            searchMethod(storage).invoke(storage, FLUSH_TOKEN, IGNORE_RESULTS);
-        } catch (InvocationTargetException failure) {
-            throw rethrow(failure.getCause());
-        } catch (ReflectiveOperationException failure) {
-            throw new IllegalStateException("JEI search storage ABI changed", failure);
+        Object lucene = LuceneStorage.unwrap(storage);
+        if (lucene != null) {
+            LuceneStorage.refresh(lucene);
+        }
+    }
+
+    public static final class Index {
+        private final Map<Object, Object> owners;
+        private final Object prefix;
+        private final Object searchable;
+        private final Object lucene;
+        private final String label;
+        private int sampledAt;
+        private int sampleAgain;
+
+        private Index(Map<Object, Object> owners, Object prefix, Object searchable, Object lucene) {
+            this.owners = owners;
+            this.prefix = prefix;
+            this.searchable = searchable;
+            this.lucene = lucene;
+            this.label = StartupProfile.active() ? prefixLabel(prefix) : null;
+        }
+
+        public void flush() {
+            if (owners.get(prefix) == searchable) {
+                LuceneStorage.refresh(lucene);
+            }
+        }
+
+        /** Only byte-size sampling is deferred. The absolute key limit is checked every tick. */
+        private boolean due(int target, boolean adaptive) {
+            List<?> pending = LuceneStorage.pending(lucene);
+            int count = pending.size();
+            if (count < 4_096) {
+                return false;
+            }
+            if (count >= target) {
+                return true;
+            }
+            if (adaptive && count >= sampledAt && count < sampleAgain) {
+                return false;
+            }
+            long bytes = LuceneStorage.estimatedBytes(pending);
+            long threshold = target * 48L;
+            if (adaptive && bytes > 0 && bytes < threshold) {
+                // Recheck near the predicted crossing, or within another 1024 keys if the
+                // workload changes. A final refresh is mandatory even when below target.
+                sampledAt = count;
+                sampleAgain = count + (int) Math.min(1024L, 1L + count * (threshold - bytes) / (2 * bytes));
+            }
+            return bytes >= threshold;
+        }
+
+        private static String prefixLabel(Object prefix) {
+            try {
+                Object value = prefix.getClass().getMethod("getPrefix").invoke(prefix);
+                return Character.valueOf((char) 0).equals(value) ? "name" : String.valueOf(value);
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                return "?";
+            }
+        }
+
+        public void describe(StartupProfile.Phase phase) {
+            List<?> keys = LuceneStorage.pending(lucene);
+            phase.count = keys.size();
+            phase.detail = lucene.getClass().getSimpleName() + " prefix=" + label
+                + " estimatedBytes=" + LuceneStorage.estimatedBytes(keys);
+        }
+    }
+
+    public static BooleanSupplier prepare(Object search, long generation, int budgetMs) {
+        List<Index> indexes = storagesOf(search);
+        if (indexes.isEmpty()) {
+            return null;
+        }
+        LuceneStorage.warmOnce(generation);
+        return Boolean.getBoolean("jet.disableLuceneSlicing") ? null : new Slices(indexes, budgetMs);
+    }
+
+    /** One large write at a tick boundary. Small indexes get exactly one final refresh. */
+    private static final class Slices implements BooleanSupplier {
+        private final List<Index> indexes;
+        private final long revision = ResourceRevision.current();
+        private final long budget;
+        private final boolean adaptive = JeiOptFeatureFlags.adaptiveScheduling();
+        private int targetKeys = 24_000;
+        private long perKey;
+
+        Slices(List<Index> indexes, int budgetMs) {
+            this.indexes = indexes;
+            this.budget = Math.max(1, budgetMs) * 1_000_000L;
+        }
+
+        @Override
+        public boolean getAsBoolean() {
+            if (revision != ResourceRevision.current()) {
+                return false;
+            }
+            for (Index index : indexes) {
+                if (index.owners.get(index.prefix) != index.searchable) {
+                    continue;
+                }
+                if (!index.due(targetKeys, adaptive)) {
+                    continue;
+                }
+                int count = LuceneStorage.pending(index.lucene).size();
+                index.sampledAt = index.sampleAgain = 0;
+                long cpu = cpuTime();
+                long start = System.nanoTime();
+                try (var phase = StartupProfile.phase("partial-flush")) {
+                    if (phase != null) {
+                        index.describe(phase);
+                    }
+                    index.flush();
+                }
+                long elapsed = System.nanoTime() - start;
+                long used = cpu < 0 ? 0 : cpuTime() - cpu;
+                // On coarse clocks a short write can measure zero CPU. Keep the wall deadline as a guard.
+                if (adaptive) {
+                    long sample = Math.max(1L, Math.max(used, elapsed / 2) / count);
+                    perKey = perKey == 0 ? sample : (perKey * 3 + sample) / 4;
+                    // Aim below the budget. Bound the effect of one cold Lucene initialization.
+                    long projected = budget * 3 / 4 / perKey;
+                    int next = (int) Math.max(targetKeys * 3 / 4L, Math.min(targetKeys * 5 / 4L, projected));
+                    targetKeys = Math.max(12_000, Math.min(32_000, next));
+                } else if (used > budget || elapsed > budget * 2) {
+                    targetKeys = Math.max(12_000, targetKeys * 3 / 4);
+                } else if (elapsed < budget / 2) {
+                    targetKeys = Math.min(32_000, targetKeys * 5 / 4);
+                }
+                return true;
+            }
+            return false;
+        }
+
+        private static long cpuTime() {
+            var threads = ManagementFactory.getThreadMXBean();
+            return threads.isCurrentThreadCpuTimeSupported() && threads.isThreadCpuTimeEnabled()
+                ? threads.getCurrentThreadCpuTime() : -1;
         }
     }
 
@@ -72,18 +201,6 @@ public final class DirectSearchStorages {
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("JEI element search constructor changed", failure);
         }
-    }
-
-    private static Method searchMethod(Object storage) throws ReflectiveOperationException {
-        try {
-            Class<?> api = Class.forName("mezz.jei.api.search.ISearchStorage", false, storage.getClass().getClassLoader());
-            if (api.isInstance(storage)) {
-                return api.getMethod("getSearchResults", String.class, Consumer.class);
-            }
-        } catch (ClassNotFoundException ignored) {
-            // Older compile targets and tests have no search API; fall back to the storage's own method.
-        }
-        return storage.getClass().getMethod("getSearchResults", String.class, Consumer.class);
     }
 
     private static RuntimeException rethrow(Throwable cause) {

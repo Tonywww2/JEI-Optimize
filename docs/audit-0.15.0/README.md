@@ -4,6 +4,18 @@
 
 > [当前检查](../../ARCHITECTURE.md)使用仓库根目录的 `./gradlew architectureCheck`。下方 `layers.txt`、依赖边和 ABI 表记录迁移前的快照。重放历史审查时使用对应版本的源码。两份 Java 存储探针的 import 已更新到[新位置](../fi-package-map.tsv)。
 
+## 严格 FI 后的性能对照
+
+[实测报告](../performance-p0-p2-0.15.0.md)说明对照版本、测量窗口和局限。可用 `java scripts/StartupProfileSummary.java before.jfr after.jfr` 汇总启动阶段。
+
+- [fi-phases.csv](fi-phases.csv) 每行对应一个启动阶段。以 `case` 和 `variant` 区分环境和前后版本，同组各行的侧栏时间、进程 CPU 和帧统计共用同一窗口。
+- [fi-queries.csv](fi-queries.csv) 保存每组第十轮的查询、结果数与有序栈摘要。空白查询表示清空搜索框。
+- [fi-storage-recovered.txt](fi-storage-recovered.txt) 列出 ATM11 对照日志中报错、优化后可在 JEI 工作台类别查到的配方。
+
+## Forge 和 ATM11 回退调查
+
+[调查报告](../startup-regressions-0.15.0.md)区分历史录制与同一构建的开关对照。[启动数据](regression-startup.csv)的每一行对应一个客户端进程，前缀 `old-` 表示旧录制。注册、提取和收尾计时可能重叠。[搜索差分](regression-queries.csv)的匹配列用 1 表示相同，用 0 表示有差异。查询编号与 [fi-queries.csv](fi-queries.csv) 一致。
+
 ## 依赖和 ABI
 
 - [layers.txt](layers.txt) 使用 FI ArchitectureCheck 的规则格式，以当前类名表达目标归属。使用 FI 模板时把检查器的包替换为 `com.tonywww.jeioptimize`，在临时目录编译。用 `--layers docs/audit-0.15.0/layers.txt --no-moves --references` 导出有向边，用 `--list` 预检 R1，并用空基线核对 R2。此表没有为 R3、R4 的项目化改造配置豁免。布局和版本检查仍需按主报告适配。

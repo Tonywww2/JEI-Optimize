@@ -59,6 +59,8 @@ public final class TooltipFilterBuild {
     private TooltipAwareElementSearch candidate;
     private TooltipIndexPipeline pipeline;
     private TooltipSnapshotProducer producer;
+    private final AdaptiveIndexSchedule schedule =
+        JeiOptFeatureFlags.adaptiveScheduling() ? new AdaptiveIndexSchedule() : null;
     private int referenceCursor;
     private int queryCursor;
     private int extracted;
@@ -172,7 +174,14 @@ public final class TooltipFilterBuild {
             if (validating) {
                 return buildReference(false);
             }
-            TooltipSnapshotProducer.Step progress = producer.pump(JeiOptClientTickQueue::hasTimeRemaining, this::extract);
+            TooltipSnapshotProducer.Step progress;
+            if (schedule == null) {
+                progress = producer.pump(JeiOptClientTickQueue::hasTimeRemaining, this::extract);
+            } else {
+                schedule.begin();
+                progress = producer.pump(schedule, this::extract, schedule.writerBatchSize());
+                schedule.end(progress.processed(), progress.backpressured());
+            }
             maxElementsPerTick = Math.max(maxElementsPerTick, progress.processed());
             if (progress.backpressured()) {
                 backpressureYields++;

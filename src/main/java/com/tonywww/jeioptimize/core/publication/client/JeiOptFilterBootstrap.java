@@ -4,6 +4,7 @@ import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.core.diagnostics.client.JeiOptStartupDiagnostics;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.index.client.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.core.index.client.TooltipFilterBuild;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
@@ -101,7 +102,9 @@ public final class JeiOptFilterBootstrap {
 
     public static void awaitBuilds() {
         if (JeiOptExecutors.isJeiStartThread()) {
-            JeiOptExecutors.awaitJeiStartTask(GATE.completion(JeiOptExecutors.currentJeiStartGeneration()));
+            try (var phase = StartupProfile.phase("await-index")) {
+                JeiOptExecutors.awaitJeiStartTask(GATE.completion(JeiOptExecutors.currentJeiStartGeneration()));
+            }
         }
     }
 
@@ -170,10 +173,11 @@ public final class JeiOptFilterBootstrap {
         int[] flushedStorages = {0};
         CompletableFuture<IElementSearch> build = AsyncIngredientFilterBuilder.buildBudgetedAsync(pending.ingredients(),
             hiddenState, emptySearch, (search, info) -> search.add(info, manager),
-            JeiOptFeatureFlags.ingredientFilterChunkSize(), generation, null);
+            JeiOptFeatureFlags.ingredientFilterChunkSize(), generation, null,
+            DirectSearchStorages.prepare(emptySearch, generation, JeiOptFeatureFlags.ingredientFilterBudgetMs()));
         // Read the storages after every ingredient is added; a runtime index rebuild may have replaced one.
         CompletableFuture<IElementSearch> flushed = build.thenCompose(search -> {
-            List<Object> storages = DirectSearchStorages.storagesOf(search);
+            var storages = DirectSearchStorages.storagesOf(search);
             flushedStorages[0] = storages.size();
             return flushDirectStorages(search, storages, generation);
         });
@@ -194,9 +198,9 @@ public final class JeiOptFilterBootstrap {
         ModInfo.LOGGER.info("JEI direct budgeted filter scheduled: generation={}, ingredients={}", generation, total);
     }
 
-    private static CompletableFuture<IElementSearch> flushDirectStorages(IElementSearch search, List<Object> storages,
+    private static CompletableFuture<IElementSearch> flushDirectStorages(IElementSearch search, List<DirectSearchStorages.Index> storages,
         long generation) {
-        return finishStorages(search, storages, generation, DirectSearchStorages::flush, false);
+        return finishStorages(search, storages, generation, DirectSearchStorages.Index::flush, false);
     }
 
     private static <S> CompletableFuture<IElementSearch> finishStorages(IElementSearch search,
@@ -206,7 +210,7 @@ public final class JeiOptFilterBootstrap {
         }
         CompletableFuture<IElementSearch> result = new CompletableFuture<>();
         JeiOptRuntimeState.track(generation, result);
-        JeiOptClientTickQueue.enqueue(generation, result, new BooleanSupplier() {
+        BooleanSupplier batch = new BooleanSupplier() {
             private int cursor;
             private int ticks;
             private long totalNanos;
@@ -216,15 +220,26 @@ public final class JeiOptFilterBootstrap {
             public boolean getAsBoolean() {
                 ticks++;
                 try {
-                    // A single storage write cannot be interrupted. Only pair it with a second
-                    // one after a cheap first write and with at least a millisecond still free.
-                    for (int step = 0; step < 2; step++) {
+                    // An individual build cannot be interrupted. Limit continuations even on a quiet tick.
+                    int maxSteps = nativeBuilders ? 4 : 2;
+                    for (int step = 0; step < maxSteps; step++) {
                         if (result.isDone() || !JeiOptRuntimeState.isCurrent(generation)) {
                             result.cancel(false);
                             return true;
                         }
                         long started = System.nanoTime();
-                        finish.accept(storages.get(cursor++));
+                        S storage = storages.get(cursor++);
+                        try (var phase = StartupProfile.phase(nativeBuilders ? "seal" : "flush")) {
+                            if (phase != null) {
+                                if (storage instanceof DirectSearchStorages.Index index) {
+                                    index.describe(phase);
+                                } else if (storage instanceof DeferredNativeSearchStorage builder) {
+                                    phase.detail = "BakedSubstringIndexBuilder";
+                                    phase.count = builder.entries();
+                                }
+                            }
+                            finish.accept(storage);
+                        }
                         long elapsed = System.nanoTime() - started;
                         totalNanos += elapsed;
                         slowestNanos = Math.max(slowestNanos, elapsed);
@@ -239,7 +254,12 @@ public final class JeiOptFilterBootstrap {
                             result.complete(search);
                             return true;
                         }
-                        if (elapsed >= 1_000_000L || !JeiOptClientTickQueue.hasTimeRemaining(1_000_000L)) {
+                        if (nativeBuilders) {
+                            long reserve = nativeReserve(storages.get(cursor), storage, elapsed);
+                            if (reserve == Long.MAX_VALUE || !JeiOptClientTickQueue.hasTimeRemaining(reserve)) {
+                                break;
+                            }
+                        } else if (elapsed >= 1_000_000L || !JeiOptClientTickQueue.hasTimeRemaining(1_000_000L)) {
                             break;
                         }
                     }
@@ -250,8 +270,27 @@ public final class JeiOptFilterBootstrap {
                     return true;
                 }
             }
-        });
+        };
+        long reserve = nativeBuilders ? nativeReserve(storages.get(0), null, 0L) : Long.MAX_VALUE;
+        if (reserve != Long.MAX_VALUE) {
+            JeiOptClientTickQueue.continueOrEnqueue(generation, result, batch, reserve);
+        } else {
+            JeiOptClientTickQueue.enqueue(generation, result, batch);
+        }
         return result;
+    }
+
+    private static long nativeReserve(Object next, Object previous, long elapsed) {
+        if (!(next instanceof DeferredNativeSearchStorage builder) || builder.entries() > 8_192) {
+            return Long.MAX_VALUE;
+        }
+        // Build cost follows accepted strings, not ingredient count. Estimate from a non-trivial
+        // previous builder and retain a safety margin for the rest of the client tick.
+        long perKey = 800L;
+        if (previous instanceof DeferredNativeSearchStorage prior && prior.entries() >= 1_024) {
+            perKey = Math.max(perKey, elapsed / prior.entries());
+        }
+        return 1_500_000L + Math.max(1_000_000L, builder.entries() * perKey);
     }
 
     /** Each callback may synchronously stop JEI or start a reload. Recheck before touching the next owner. */
@@ -261,10 +300,14 @@ public final class JeiOptFilterBootstrap {
         install.run();
         checkActive.run();
         if (needsRebuild.getAsBoolean()) {
-            rebuild.run();
+            try (var phase = StartupProfile.phase("rebuild")) {
+                rebuild.run();
+            }
             checkActive.run();
         }
-        refresh.run();
+        try (var phase = StartupProfile.phase("filter-refresh")) {
+            refresh.run();
+        }
         checkActive.run();
     }
 

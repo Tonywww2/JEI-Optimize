@@ -1,0 +1,19 @@
+[atm9-before]
+JET recipe index maps=0 keys=0 edges=0 references=0 shared=0
+JET result index=1 count=2251 sha256=bb92d18f3930793b31682d374ef5fa7c4e2ddff68fd6aa45ada4ad326777c827 itemOrder=968cf4a6eddbabcb828bd9b1aca9065d1b5d1cd43f0231f516df14353b71360c itemCounts=742faabc7a45566ba546598b18f1b6a2eed98d4cce38fa97d076257300aeb14d stackMultiset=793adf5187f089fedaaa80897d7472bb15189aac8932738b0e2f4b25b9c916d1
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=959 minecolonies=52
+JET benchmark complete: queries=120, generation=2
+
+[atm9-after]
+JET recipe index maps=1150 keys=733683 edges=5653326 references=2879610 shared=2773716
+JET result index=1 count=2252 sha256=18f7caa45a98d0f568d3749dbdae652989739f2e0e060a783bdc23acb7f6ec52 itemOrder=fc1c2ab77c488c4e027f46941a56f1745b91f5c9d4a087a1624285a10b567247 itemCounts=98299a78a7ec91a5567534cffd33140f16610688723773847c92102c2c8294fc stackMultiset=167ac2bd2c3f7e6c579215fa3362aedd99fed9b3bb2e8c7ccf8fc6e5c8e6116d
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=961 minecolonies=52
+JET benchmark complete: queries=120, generation=2
+
+[atm9-shadow]
+JET legacy differential phase=sidebar maps=1150 keys=733564 edges=5643591 wrong=0 lookups=0 mismatch=0
+JET recipe index maps=1150 keys=733564 edges=5643591 references=2862223 shared=2781368
+JET result index=1 count=2252 sha256=9b8f56a570f1adde1c4df85526a1258257b72e57ab6d4bec2720d31801fe6bfb itemOrder=3c3de58407a19fa3327fa5a73a427cd11b6bf877a21109ae45d272f9495c9d57 itemCounts=3edf26af39b3d2149d3892ab13f7c133c797318855a5a30911cc80f5e6dcbf77 stackMultiset=56f4491d96e49fda2fee99a6b951de1faf83e8782b1ebd3403e0b56b5e1b6d38
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=961 minecolonies=52
+JET benchmark complete: queries=120, generation=2
+JET legacy differential phase=post-focus maps=1150 keys=733564 edges=5643591 wrong=0 lookups=458 mismatch=0

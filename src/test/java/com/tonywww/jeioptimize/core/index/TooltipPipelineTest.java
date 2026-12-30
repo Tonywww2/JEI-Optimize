@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 public final class TooltipPipelineTest {
     public static void main(String[] arguments) throws Exception {
+        com.tonywww.jeioptimize.core.index.client.TooltipScheduleTest.verify();
         verifyPrecomputedBatchWeight();
         ArrayDeque<Runnable> scheduled = new ArrayDeque<>();
         List<Integer> results = new ArrayList<>();

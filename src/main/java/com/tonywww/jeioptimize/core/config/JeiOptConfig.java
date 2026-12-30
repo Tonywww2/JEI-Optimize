@@ -49,6 +49,7 @@ public final class JeiOptConfig {
     static final Supplier<Integer> DIAGNOSTICS_STALL_THRESHOLD_SECONDS;
     static final Supplier<Boolean> DIAGNOSTICS_TOOLTIP_SEARCH_METRICS;
 
+    static final Supplier<Boolean> SYNC_SHARED_RECIPE_INDEX;
     static final Supplier<Boolean> SYNC_CACHE_SCOPE;
     static final Supplier<Boolean> SYNC_BATCH_INGREDIENT_FILTER_INIT;
     static final Supplier<Boolean> SYNC_SORT_KEY_CACHE;
@@ -72,6 +73,7 @@ public final class JeiOptConfig {
     static final Supplier<Boolean> ASYNC_DEFERRED_INGREDIENT_FILTER;
     static final Supplier<Boolean> ASYNC_TOOLTIP_SEARCH_INDEX;
     static final Supplier<Boolean> SYNC_TOOLTIP_STRING_CACHE;
+    static final Supplier<Boolean> ASYNC_ADAPTIVE_SCHEDULING;
     static final Supplier<Integer> ASYNC_INGREDIENT_FILTER_BUDGET_MS;
     static final Supplier<Integer> ASYNC_INGREDIENT_FILTER_CHUNK_SIZE;
     static final Supplier<Boolean> ASYNC_PARALLEL_INGREDIENT_FILTER;
@@ -266,6 +268,9 @@ public final class JeiOptConfig {
         builder.pop();
 
         builder.push("syncOptimizations");
+        SYNC_SHARED_RECIPE_INDEX = builder
+            .comment("Share identical recipe sequences within supported JEI reverse indexes. Requires a client restart.")
+            .define("sharedRecipeIndex", true);
         SYNC_CACHE_SCOPE = builder
             .comment("Enable one-start UID/string/sort helper caches.")
             .define("cacheScope", true);
@@ -292,7 +297,8 @@ public final class JeiOptConfig {
             .comment(
                 "Reuse an equipment check when MineColonies repeats it to calculate the mining level.",
                 "Empty Tweaks rule sets are skipped; configured rules keep their original path.",
-                "Matches are single-use and require the same stack, count and item data during the JEI scan.")
+                "Mining level matches require the same stack, count and item data and are consumed once.",
+                "Within one job, reuse negative built-in tool checks for unchanged plain items with default Forge actions.")
             .define("cacheMineColoniesToolScan", true);
         SYNC_FIX_MINECOLONIES_ATTRIBUTE_MODIFIERS = builder
             .comment(
@@ -347,6 +353,9 @@ public final class JeiOptConfig {
             .comment("Experimental: capture tooltips on client ticks and build their native substring index on a worker.",
                 "Requires asynchronous startup and a supported stock JEI search backend. Publishes only complete results.")
             .define("tooltipSearchIndex", false);
+        ASYNC_ADAPTIVE_SCHEDULING = builder
+            .comment("Adapt search slices to queued tasks, recent callback costs and worker backpressure within the tick budget.")
+            .define("adaptiveScheduling", true);
         ASYNC_INGREDIENT_FILTER_BUDGET_MS = builder
             .comment("Per-client-tick budget in milliseconds for isolated ingredient search construction.")
             .defineInRange("ingredientFilterBudgetMs", 10, 1, 40);

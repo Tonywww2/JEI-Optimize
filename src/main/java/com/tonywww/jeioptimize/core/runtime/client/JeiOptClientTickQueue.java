@@ -17,7 +17,18 @@ public final class JeiOptClientTickQueue {
     private static final Queue<Work> WORK = new ArrayDeque<>();
     private static volatile long epoch;
     private static volatile boolean hasWork;
-    private static final ThreadLocal<Long> CURRENT_DEADLINE_NANOS = new ThreadLocal<>();
+    private static final ThreadLocal<Drain> CURRENT_DRAIN = new ThreadLocal<>();
+
+    private static final class Drain {
+        final long deadline;
+        final long epoch;
+        int slots;
+
+        Drain(long deadline, long epoch) {
+            this.deadline = deadline;
+            this.epoch = epoch;
+        }
+    }
 
     private JeiOptClientTickQueue() {
     }
@@ -41,6 +52,24 @@ public final class JeiOptClientTickQueue {
 
     public static void enqueue(long generation, CompletableFuture<?> owner, BooleanSupplier step) {
         offer(new Work(generation, epoch, owner, Objects.requireNonNull(step, "step")));
+    }
+
+    /** Continue a completed step only while draining this epoch and without passing queued owners. */
+    public static void continueOrEnqueue(long generation, CompletableFuture<?> owner, BooleanSupplier step, long reserveNanos) {
+        Drain drain = CURRENT_DRAIN.get();
+        Work work = new Work(generation, drain == null ? epoch : drain.epoch, owner, step);
+        if (drain != null && !hasWork && work.active() && hasTimeRemaining(reserveNanos)) {
+            try {
+                if (step.getAsBoolean()) {
+                    return;
+                }
+            } catch (RuntimeException | LinkageError failure) {
+                owner.completeExceptionally(failure);
+                return;
+            }
+        }
+        // Recheck after the inline step. A builder may have cancelled the owner or cleared the queue.
+        offer(work);
     }
 
     private static void offer(Work work) {
@@ -87,8 +116,21 @@ public final class JeiOptClientTickQueue {
     }
 
     public static boolean hasTimeRemaining(long minimumNanos) {
-        Long deadlineNanos = CURRENT_DEADLINE_NANOS.get();
-        return deadlineNanos == null || deadlineNanos - System.nanoTime() > minimumNanos;
+        Drain drain = CURRENT_DRAIN.get();
+        return drain == null || drain.deadline - System.nanoTime() > minimumNanos;
+    }
+
+    /** Split only the unspent time among the current step and the remaining original owners.
+     * New submissions and requeued work are ineligible until the next drain. */
+    public static long sliceDeadline(long now) {
+        Drain drain = CURRENT_DRAIN.get();
+        if (drain == null) {
+            return Long.MAX_VALUE;
+        }
+        if (drain.slots <= 1 || drain.deadline - now <= 0) {
+            return drain.deadline;
+        }
+        return now + (drain.deadline - now) / drain.slots;
     }
 
     public static int size() {
@@ -129,14 +171,15 @@ public final class JeiOptClientTickQueue {
     }
 
     static void drain(int remaining, long deadline) {
-        CURRENT_DEADLINE_NANOS.set(deadline);
+        Drain drain = new Drain(deadline, epoch);
+        CURRENT_DRAIN.set(drain);
         try {
             while (remaining > 0 && hasTimeRemaining()) {
                 Work work = poll();
                 if (work == null) {
                     return;
                 }
-                remaining--;
+                drain.slots = remaining--;
                 if (!work.active()) {
                     work.cancel();
                     continue;
@@ -158,7 +201,7 @@ public final class JeiOptClientTickQueue {
                 }
             }
         } finally {
-            CURRENT_DEADLINE_NANOS.remove();
+            CURRENT_DRAIN.remove();
         }
     }
 

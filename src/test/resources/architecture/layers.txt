@@ -27,10 +27,12 @@ ironfurnaces compat.ironfurnaces.client platform.mixin.compat.ironfurnaces
 irons compat.irons platform.mixin.compat.irons
 jeed platform.mixin.compat.jeed
 mekanism compat.mekanism platform.compat.mekanism platform.mixin.compat.mekanism
-minecolonies compat.minecolonies platform.compat.minecolonies platform.mixin.compat.minecolonies
+mezzconfig platform.mixin.compat.mezzconfig
+placebo platform.mixin.compat.placebo
+minecolonies compat.minecolonies compat.minecolonies.client platform.compat.minecolonies platform.mixin.compat.minecolonies
 productivetrees compat.productivetrees.client platform.mixin.compat.productivetrees
 sfm compat.sfm.client platform.mixin.compat.sfm
-sophisticatedstorage compat.sophisticatedstorage platform.mixin.accessor.SophisticatedStorageShulkerRecipeAccessor
+sophisticatedstorage compat.sophisticatedstorage platform.mixin.compat.sophisticatedstorage platform.mixin.accessor.SophisticatedStorageShulkerRecipeAccessor
 storageinmotion platform.mixin.compat.storageinmotion
 thermal compat.thermal platform.mixin.compat.thermal
 tconstruct compat.tconstruct platform.compat.tconstruct platform.mixin.compat.tconstruct
@@ -40,7 +42,7 @@ entry JeiOptimize platform.ModEntrypoint
 selection platform.jei.selection
 hooks platform.mixin platform.mixin.registration platform.mixin.accessor.JeiRuntimeAccessor
 startup platform.jei.client
-dev dev.client
+dev dev.client platform.dev.client
 
 # The processed manifest registers these classes exclusively in the client list.
 client-only platform.mixin..

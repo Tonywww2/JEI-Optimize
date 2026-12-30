@@ -3,8 +3,6 @@ package com.tonywww.jeioptimize.compat.celestialforge;
 import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.core.recipe.ItemStackRepresentativeSelector;
 import com.tonywww.jeioptimize.core.recipe.RepresentativeItemLimiter;
-import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
-import com.tonywww.jeioptimize.core.runtime.ResourceRevision;
 import com.tonywww.jeioptimize.platform.recipe.RecipeIngredientAccess;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -17,25 +15,25 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
-public final class CelestialForgeReinforceInputPool {
+final class CelestialForgeReinforceInputPool {
     private static final String REINFORCE_INTERFACE =
         "com.xiaoyue.celestial_forge.content.reinforce.IReinforce";
     private static final String TYPE_TEST_UTILS = "com.xiaoyue.celestial_forge.utils.TypeTestUtils";
 
-    private static final Object LOCK = new Object();
-    private static final Map<PoolKey, Ingredient> INPUTS = new HashMap<>();
-    private static long generation = Long.MIN_VALUE;
-    private static long resourceRevision = Long.MIN_VALUE;
-    private static Object sourceMap;
-    private static int sourceSize = -1;
-    private static boolean failureLogged;
+    private final BooleanSupplier current;
+    private final AtomicReference<Snapshot> snapshot = new AtomicReference<>();
+    private final AtomicBoolean failureLogged = new AtomicBoolean();
 
-    private CelestialForgeReinforceInputPool() {
+    CelestialForgeReinforceInputPool(BooleanSupplier current) {
+        this.current = current;
     }
 
-    public static Ingredient getOrCreate(Object recipe, boolean aggressive, int representativeLimit) {
-        if (recipe == null) {
+    Ingredient getOrCreate(Object recipe, boolean aggressive, int representativeLimit) {
+        if (recipe == null || !current.getAsBoolean()) {
             return null;
         }
 
@@ -63,34 +61,39 @@ public final class CelestialForgeReinforceInputPool {
 
             int limit = aggressive ? Math.max(1, representativeLimit) : 0;
             PoolKey key = new PoolKey(Set.copyOf(types), limit);
-            synchronized (LOCK) {
-                resetIfStale(candidates);
-                Ingredient cached = INPUTS.get(key);
-                if (cached != null) {
-                    return copyNonEmpty(cached);
-                }
-
-                Ingredient built = build(output, isInput, candidates, aggressive, limit);
-                Ingredient stored = copyNonEmpty(built);
+            int size = candidates.size();
+            Snapshot observed = snapshot.get();
+            boolean sameSource = observed != null && observed.source() == candidates && observed.size() == size;
+            Map<PoolKey, Ingredient> inputs = sameSource ? observed.inputs() : Map.of();
+            Ingredient cached = inputs.get(key);
+            Ingredient result;
+            Snapshot updated = null;
+            if (cached != null) {
+                result = ReinforceIngredients.copyNonEmpty(cached);
+            } else {
+                // Item constructors, isInput, copies and even third-party type equality run without a lock.
+                result = build(output, isInput, candidates, aggressive, limit);
+                Ingredient stored = ReinforceIngredients.copyNonEmpty(result);
                 if (stored == null) {
                     return null;
                 }
-                INPUTS.put(key, stored);
-                return copyNonEmpty(stored);
+                Map<PoolKey, Ingredient> next = new HashMap<>(inputs);
+                next.put(key, stored);
+                updated = new Snapshot(candidates, size, Map.copyOf(next));
+                // A mod may return a shared default stack. Neither it nor the pool's copy escapes.
+                result = ReinforceIngredients.copyNonEmpty(stored);
             }
+            if (cacheField.get(null) != candidates || candidates.size() != size || !current.getAsBoolean()) {
+                return null;
+            }
+            if (updated != null) {
+                // A competing fill or reentrant callback wins. Never overwrite its newer snapshot.
+                snapshot.compareAndSet(observed, updated);
+            }
+            return result;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             logFailureOnce(e);
             return null;
-        }
-    }
-
-    public static void clear() {
-        synchronized (LOCK) {
-            INPUTS.clear();
-            generation = Long.MIN_VALUE;
-            sourceMap = null;
-            sourceSize = -1;
-            failureLogged = false;
         }
     }
 
@@ -141,47 +144,17 @@ public final class CelestialForgeReinforceInputPool {
         return aggressive && firstMatches.size() > limit ? representatives : firstMatches;
     }
 
-    private static void resetIfStale(Map<?, ?> candidates) {
-        long currentGeneration = JeiOptRuntimeState.currentGeneration();
-        long currentRevision = ResourceRevision.current();
-        if (generation == currentGeneration && resourceRevision == currentRevision
-            && sourceMap == candidates && sourceSize == candidates.size()) {
+    private void logFailureOnce(Throwable error) {
+        if (!failureLogged.compareAndSet(false, true)) {
             return;
-        }
-        INPUTS.clear();
-        generation = currentGeneration;
-        resourceRevision = currentRevision;
-        sourceMap = candidates;
-        sourceSize = candidates.size();
-        failureLogged = false;
-    }
-
-    private static Ingredient copyNonEmpty(Ingredient ingredient) {
-        if (ingredient == null) {
-            return null;
-        }
-        if (!RecipeIngredientAccess.canFlatten(ingredient)) {
-            return ingredient;
-        }
-        ItemStack[] items = RecipeIngredientAccess.items(ingredient);
-        if (items.length == 0) {
-            return null;
-        }
-        return RecipeIngredientAccess.ofStacks(java.util.Arrays.stream(items).map(ItemStack::copy));
-    }
-
-    private static void logFailureOnce(Throwable error) {
-        synchronized (LOCK) {
-            if (failureLogged) {
-                return;
-            }
-            failureLogged = true;
         }
         ModInfo.LOGGER.warn(
             "Could not build the shared Celestial Forge reinforce input pool; keeping the original recipe behavior",
             error
         );
     }
+
+    private record Snapshot(Map<?, ?> source, int size, Map<PoolKey, Ingredient> inputs) {}
 
     private record PoolKey(Set<?> types, int representativeLimit) {
     }

@@ -1,9 +1,12 @@
 package com.tonywww.jeioptimize.core.recipe;
 
+import com.tonywww.jeioptimize.compat.celestialforge.CelestialForgeReinforceCache;
 import com.tonywww.jeioptimize.compat.gtceu.GtceuRecipeRegistrationBatcher;
 import com.tonywww.jeioptimize.core.diagnostics.JeiRuntimeGeneration;
 import com.tonywww.jeioptimize.core.recipe.client.BrewingRecipeIndex;
+import com.tonywww.jeioptimize.core.recipe.client.SharedRecipeIndex;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
+import com.tonywww.jeioptimize.core.runtime.ResourceRevision;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.platform.jei.client.JeiOptStartupDriver;
 
@@ -21,9 +24,65 @@ public final class TooltipRecipeLifecycleTest {
         verifyPairCoverage();
         verifyRegistrationBatches();
         verifyIndex();
+        verifySharedPostings();
+        verifyReinforceScope();
         verifyTeardown();
         verifyReentrantTeardown();
         System.out.println("TooltipRecipeLifecycleTest passed");
+    }
+
+    private static void verifySharedPostings() {
+        var index = new SharedRecipeIndex<String>();
+        String first = new String("one");
+        String equal = new String("one");
+        List<String> missing = index.get(null, "b");
+        index.addLegacy(first, List.of("a", "b", "c"));
+        List<String> live = index.get(null, "b");
+        index.addLegacy("two", List.of("a", "b", "c"));
+        index.addLegacy("three", List.of("a"));
+        check(live.equals(List.of(first, "two")) && missing.isEmpty(), "a shared suffix is invisible to other UIDs");
+        index.addLegacy(equal, List.of("b", "c"));
+        index.compact();
+        index.addLegacy("four", List.of("a", "b", "b"));
+        check(index.get(null, "a").equals(List.of(first, "two", "three", "four")), "original sequence");
+        check(live.size() == 5 && live.get(2) == equal && live.get(3) == live.get(4), "fork, identity and duplicates");
+        check(index.get(null, "c").size() == 3, "compact preserves independent lengths");
+        try {
+            live.clear();
+            throw new AssertionError("modifiable lookup");
+        } catch (UnsupportedOperationException expected) {
+            // JEI exposes single-list results as unmodifiable live views.
+        }
+
+        var typed = new SharedRecipeIndex<String>();
+        typed.addExact(first, "item", "x");
+        typed.addExact("liquid", "fluid", "x");
+        typed.addGrouping(equal, "item", "g");
+        typed.addGrouping("group", "item", "g");
+        var merged = typed.get("item", "x", "g");
+        typed.addExact("later", "item", "x");
+        check(merged.equals(List.of("one", "group")) && merged.get(0) == first, "exact-first distinct snapshot");
+        check(typed.get("fluid", "x").equals(List.of("liquid")), "UID type isolation");
+        check(typed.get("item", "g", "g").get(0) == equal, "same key, group only");
+        typed.addExact("same", "item", "g");
+        check(typed.get("item", "g", "g").equals(List.of("same", "one", "group")), "same-key merge");
+    }
+
+    private static void verifyReinforceScope() {
+        long generation = JeiOptRuntimeState.currentGeneration();
+        var scope = CelestialForgeReinforceCache.capture(generation);
+        check(scope != null && scope == CelestialForgeReinforceCache.capture(generation), "reuse current recipe scope");
+        Object recipe = new Object() {
+            @Override public int hashCode() { throw new AssertionError("called a mod's hashCode"); }
+        };
+        check(scope.getResult(recipe) == null, "weak keys use recipe identity");
+        ResourceRevision.advance();
+        var fresh = CelestialForgeReinforceCache.capture(generation);
+        check(fresh != scope && fresh != null, "reload detaches the old pool");
+        CelestialForgeReinforceCache.clear();
+        check(CelestialForgeReinforceCache.capture(generation) != fresh, "clear replaces the scope within a generation");
+        check(CelestialForgeReinforceCache.capture(generation - 1) == null, "refuse a cancelled startup");
+        CelestialForgeReinforceCache.clear();
     }
 
     private static void verifyVersionClassification() {

@@ -2,6 +2,34 @@
 
 PA-1 / T0.1 · agent1 · Forge 1.20.1 · JEI 15.20.0.133 · `justenoughthreads`
 
+> CR-12 · 2026-12-30. MezzConfig 0.6.6 calls `String.formatted(Object[])` exactly once in
+> `ConfigManager.getSchemaDescription(ConfigSchema)`. Reuse requires the literal description format
+> plus the two actual String arguments within a client extraction batch. The 0.6.8 method takes a
+> `ConfigSchemaDefinition` and stays unchanged.
+>
+> Placebo 10.0.2 on 26.1.2 uses `CachedObject.hashComponents(DataComponentType[])` with a private
+> synthetic method `lambda$hashComponents$0(List, ItemStack)`. Require Arrays.asList, the original
+> component getter, non-null filter, object array and Arrays.hashCode in that order. The optimization
+> only covers the one-to-three-component cases used by Apotheosis. Keep callbacks, null skipping,
+> duplicate components and the original read-before-hash order. See [CR-12 measurements](../startup-regressions-0.15.0.md).
+
+> CR-11 · 2026-12-30. Verified MezzConfig 0.6.6 (Forge) and 0.6.3 (NeoForge). The optional
+> `compat.mezzconfig.ConfigPathReservationsMixin` wraps `Path.normalize()Ljava/nio/file/Path;` inside
+> `net.mezzdev.config.file.ConfigPathReservations.replace(Ljava/lang/Object;Ljava/lang/String;Ljava/util/Collection;)V`.
+> Selection requires an instance method and the exact interface call. Only JDK absolute paths during
+> a client extraction batch are eligible. Missing targets leave the original code unchanged.
+
+> CR-11 · MineColonies 1.1.1065-snapshot has one `BiConsumer.accept` in `JEIPlugin.addJobBasedRecipes`.
+> `JobBasedRecipeCategory.addToolSlot` reads an immutable list, filters using
+> `EquipmentTypeEntry.checkIsEquipment` and sorts by `getMiningLevel` before `Stream.toList`.
+> The registration and slot hooks require the pair and both method references. The sequential
+> filter reuses only unchanged plain-item rejections with the default Forge action handler.
+> MineColonies Tweaks, unrecognized equipment callbacks and the stable sort keep the original path.
+>
+> CR-11 · Sophisticated Storage 1.5.115.2143 calls `ClientRecipeHelper.getResultItem` in
+> `StorageRecipeViewerDisplays.isBaseStorageRecipe(RecipeHolder)` before rejecting every other namespace.
+> The guard requires the exact ID lookup, string comparison and false branch. No recipe is removed.
+
 > CR-10 · 2026-12-30. The historical targets below are unchanged. The current external selector is
 > `com.tonywww.jeioptimize.platform.jei.selection.JeiOptMixinPlugin` and the Mixin root is
 > `com.tonywww.jeioptimize.platform.mixin`. The [complete old-to-new class list](../fi-package-map.tsv)

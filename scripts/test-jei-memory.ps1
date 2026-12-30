@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('atm9','atm11')][string]$Pack,
+    [Parameter(Mandatory=$true)][ValidateSet('atm9','atm11','sdbf')][string]$Pack,
     [Parameter(Mandatory=$true)][ValidateSet('off','on')][string]$Profile,
     [Parameter(Mandatory=$true)][string]$Label,
     [Parameter(Mandatory=$true)][string]$WorldTemplate,
@@ -23,7 +23,11 @@ $study=[IO.Path]::GetFullPath($StudyDirectory)
 if($Label -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]*$'){throw 'Label must be a simple directory name.'}
 $output=Join-Path $study $Label
 if(Test-Path -LiteralPath $output){throw "Output already exists: $output"}
-$name=if($Pack -eq 'atm9'){'All the Mods 9 - ATM9'}else{'All the Mods 11-0.11.1-beta'}
+$name=switch($Pack){
+    'atm9' {'All the Mods 9 - ATM9'}
+    'atm11' {'All the Mods 11-0.11.1-beta'}
+    'sdbf' {'SenDimsBanForges'}
+}
 $instanceRoot=Join-Path $InstancesRoot $name
 $gameRoot=Join-Path $instanceRoot 'minecraft'
 $launcher=$LauncherPath
@@ -111,7 +115,7 @@ try{
         $memorySettings.disableWarnings.disableWarnings=$true
         [IO.File]::WriteAllText($paths.memoryConfig,($memorySettings | ConvertTo-Json -Depth 12),$utf8)
     }
-    $target=if($Pack -eq 'atm9'){'1.20.1-forge'}else{'26.1.2-neoforge'}
+    $target=if($Pack -eq 'atm11'){'26.1.2-neoforge'}else{'1.20.1-forge'}
     $source=if($JetJar){[IO.Path]::GetFullPath($JetJar)}else{
         $built=@(Get-ChildItem -LiteralPath (Join-Path $repo "versions\$target\build\libs") -Filter '*.jar' | Where-Object {$_.Name -notmatch 'sources|dev|javadoc'} | Sort-Object LastWriteTime -Descending)
         if(!$built.Count){throw "Build the $target release JAR before testing."}
@@ -151,6 +155,17 @@ try{
     $normalizedOutput=$output.Replace('\','/')
     $jvmOptions="-Djet.benchmark=true -Djet.benchmark.autoExit=false `"-javaagent:$agent=$normalizedOutput`" -XX:NativeMemoryTracking=summary -XX:+UseG1GC `"-Xlog:gc*:file=$normalizedOutput/gc.log:time,uptime,level,tags`" `"-XX:StartFlightRecording=name=memory,settings=profile,dumponexit=true,maxsize=512m,filename=$normalizedOutput/recording.jfr`""
     if($Pack -eq 'atm9'){$jvmOptions+=' -Djet.benchmark.tooltipPrefix=#'}
+    $endpoint='sidebar'
+    if($Pack -eq 'sdbf'){
+        # A first-join screen or a hidden grid can prevent the draw event in the stock pack.
+        # Use a visible sidebar only when the test copy is already set up to show it.
+        $login=Get-ChildItem -LiteralPath (Join-Path $gameRoot 'mods') -File -Filter 'SimpleLogin*.jar' | Select-Object -First 1
+        $chloride=Read-Shared (Join-Path $gameRoot 'config\chloride-client.toml')
+        if($login -or $chloride -notmatch '(?m)^\s*hideJREMI\s*=\s*false\s*(?:#.*)?$'){
+            $endpoint='runtime-ready'
+            $jvmOptions+=' -Djet.benchmark.runtimeOnly=true'
+        }
+    }
     # Qt's INI reader interprets unquoted commas as QStringList separators.
     $prism=Ini-Value $prism 'JvmArgs' ('"'+$jvmOptions.Replace('"','\"')+'"')
     [IO.File]::WriteAllText($paths.instance,$prism,$utf8)
@@ -166,6 +181,10 @@ try{
     Stage 'launch'
     $launcherProcess=Start-Process -FilePath $launcher -ArgumentList @('--launch',('"'+$name+'"')) -WindowStyle Hidden -PassThru
     $deadline=(Get-Date).AddMinutes(20)
+    $menuPattern='screen=(net\.minecraft\.client\.gui\.screens\.TitleScreen|dev\.shadowsoffire\.packmenu\.ExtendedMenuScreen)'
+    if($Pack -eq 'sdbf'){
+        $menuPattern+='|screen=(com\.aetherteam\.aether|net\.builderdog\.ancient_aether)\.client\.gui\.screen\.menu\.\w*TitleScreen\b'
+    }
     $phase='menu'
     $phaseStarted=Get-Date
     while((Get-Date) -lt $deadline){
@@ -174,7 +193,7 @@ try{
             if(Test-Path -LiteralPath $pidFile){
                 $game=Get-Process -Id ([int]([IO.File]::ReadAllText($pidFile)))
                 $candidate=Get-CimInstance Win32_Process -Filter "ProcessId=$($game.Id)"
-                [pscustomobject]@{Pid=$game.Id;Pack=$Pack;Profile=$Profile;Java=$candidate.ExecutablePath;MaxHeapMiB=$MaxHeapMiB;World=$worldName} | ConvertTo-Json | Set-Content (Join-Path $output 'environment.json') -Encoding utf8
+                [pscustomobject]@{Pid=$game.Id;Pack=$Pack;Profile=$Profile;Endpoint=$endpoint;Java=$candidate.ExecutablePath;MaxHeapMiB=$MaxHeapMiB;World=$worldName} | ConvertTo-Json | Set-Content (Join-Path $output 'environment.json') -Encoding utf8
                 Stage 'process-found'
             }else{
                 if(((Get-Date)-$start).TotalSeconds -ge 180){throw 'No diagnostic client started within 180 seconds.'}
@@ -196,7 +215,7 @@ try{
         if($state -match 'LoadingErrorScreen' -or $log -match 'Crash report saved to .+-fml.txt'){
             throw 'The modpack failed before the test world loaded; this is not a valid memory sample.'
         }
-        if($phase -eq 'menu' -and $state -match 'screen=(net.minecraft.client.gui.screens.TitleScreen|dev.shadowsoffire.packmenu.ExtendedMenuScreen)'){
+        if($phase -eq 'menu' -and $state -match $menuPattern){
             Stage 'main-menu'
             Capture 'menu'
             [IO.File]::WriteAllText((Join-Path $output 'command.txt'),"join $worldName",$utf8)

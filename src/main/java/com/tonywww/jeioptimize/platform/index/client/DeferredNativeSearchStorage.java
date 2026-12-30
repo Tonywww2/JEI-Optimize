@@ -16,6 +16,7 @@ public final class DeferredNativeSearchStorage implements InvocationHandler {
     private Object builder;
     private Object storage;
     private boolean discarded;
+    private int entries;
 
     public DeferredNativeSearchStorage(Object builder, Class<?> builderType) throws ReflectiveOperationException {
         this.builder = builder;
@@ -80,6 +81,7 @@ public final class DeferredNativeSearchStorage implements InvocationHandler {
         if (method.getName().equals("put")) {
             checkOwner();
             call(put, builder, arguments);
+            entries++;
             return null;
         }
         return switch (method.getName()) {
@@ -87,6 +89,11 @@ public final class DeferredNativeSearchStorage implements InvocationHandler {
             case "statistics" -> "unpublished native builder";
             default -> throw new IllegalStateException("Unsupported pending storage method: " + method);
         };
+    }
+
+    /** Actual accepted strings, including multiple keys for one ingredient. */
+    public int entries() {
+        return entries;
     }
 
     public void finish() {

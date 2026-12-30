@@ -17,6 +17,14 @@ $env:Path="$env:JAVA_HOME\bin;$env:Path"
 .\scripts\benchmark-jei-optimize.ps1 -Iterations 3 -WarmupIterations 1 -World sstt
 ```
 
+## Modpack coverage
+
+The [paired startup report](shared-index-scheduling-0.15.0.md) compares Forge 1.20.1, SDBF (SenDimsBanForges), ATM9 and ATM11 using isolated worlds. Disable only the new features with `-Djet.disableSharedRecipeIndex=true -Djet.disableAdaptiveScheduling=true` for the control. Keep the Java runtime, heap, JAR, world template, JEI search settings and tick budget fixed within each pair.
+
+To review existing startup recordings, run `java -Djet.profile.compiler=true -Djet.profile.recipeSamples=true scripts/StartupProfileSummary.java <file.jfr>` with a JDK that can read the recording. The compiler line separates estimated compiler thread CPU from accumulated compilation time. Thread sampling intervals may exceed a small pack’s entire startup. Recipe allocation weights are sampled allocations and provide no retained-size measurement.
+
+The separate [memory probe](../scripts/test-jei-memory.ps1) accepts `-Pack sdbf` with the Forge 1.20.1 build. Point it at a test instance. With stock SDBF the probe uses `-Djet.benchmark.runtimeOnly=true` so the first-join screen and hidden grid cannot stall queries. A separate test copy with SimpleLogin absent and `hideJREMI = false` in `config/chloride-client.toml` uses the first visible sidebar. The probe records the selected endpoint in `environment.json` and leaves both settings untouched. Only compare matching endpoints. Use the default `$` Tooltip prefix for JEI 15.74.0.228 and `#` for ATM9's older JEI.
+
 ## Measured Metrics
 
 - Primary metric: JEI's own `Starting JEI took` log line.

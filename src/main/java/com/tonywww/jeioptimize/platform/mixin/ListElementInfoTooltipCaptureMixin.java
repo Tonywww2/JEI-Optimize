@@ -1,8 +1,10 @@
 package com.tonywww.jeioptimize.platform.mixin;
 
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.runtime.TooltipCaptureContext;
 import com.tonywww.jeioptimize.platform.index.client.TooltipSearchAdapter;
+import com.tonywww.jeioptimize.platform.index.client.TooltipUseProfile;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.common.config.IIngredientFilterConfig;
 import net.minecraft.client.Minecraft;
@@ -23,6 +25,9 @@ public abstract class ListElementInfoTooltipCaptureMixin {
     )
     private void jeiopt$replayTooltip(IIngredientFilterConfig config, IIngredientManager manager,
         CallbackInfoReturnable<Set<String>> callback) {
+        if (StartupProfile.ENABLED) {
+            TooltipUseProfile.record(this, config);
+        }
         if (JeiOptFeatureFlags.tooltipSearchIndex()) {
             if (TooltipCaptureContext.isCapturing(this)) {
                 TooltipCaptureContext.settings(this, TooltipSearchAdapter.advancedSetting(config));

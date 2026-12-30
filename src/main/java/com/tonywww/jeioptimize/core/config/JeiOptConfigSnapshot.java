@@ -30,6 +30,7 @@ public final class JeiOptConfigSnapshot {
             JeiOptConfig.ASYNC_PARALLEL_VANILLA_RECIPES.get(),
             JeiOptConfig.ASYNC_STARTUP.get(),
             JeiMainThreadPluginPolicy.normalizeEntries(JeiOptConfig.ASYNC_MAIN_THREAD_PLUGINS.get()),
+            JeiOptConfig.ASYNC_ADAPTIVE_SCHEDULING.get(),
             JeiOptConfig.ASYNC_INGREDIENT_FILTER_BUDGET_MS.get(),
             JeiOptConfig.ASYNC_INGREDIENT_FILTER_CHUNK_SIZE.get()
         );
@@ -60,6 +61,7 @@ public final class JeiOptConfigSnapshot {
         boolean parallelVanillaRecipes,
         boolean asyncStartup,
         Set<String> mainThreadPluginIds,
+        boolean adaptiveScheduling,
         int ingredientFilterBudgetMs,
         int ingredientFilterChunkSize
     ) {

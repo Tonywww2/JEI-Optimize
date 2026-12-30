@@ -25,6 +25,11 @@ public final class TooltipSnapshotProducer {
     }
 
     public Step pump(BooleanSupplier hasTime, IntFunction<TooltipSearchSnapshot> extract) {
+        return pump(hasTime, extract, 128);
+    }
+
+    public Step pump(BooleanSupplier hasTime, IntFunction<TooltipSearchSnapshot> extract, int targetSize) {
+        int limit = Math.max(1, Math.min(128, targetSize));
         if (finished) {
             return new Step(0, false);
         }
@@ -53,7 +58,7 @@ public final class TooltipSnapshotProducer {
             peakCharacters = Math.max(peakCharacters, metrics.characters() + chunkCharacters);
             cursor++;
             processed++;
-            if (chunk.size() >= 128 || chunkCharacters >= 262144 || chunkBytes >= 1024 * 1024) {
+            if (chunk.size() >= limit || chunkCharacters >= 262144 || chunkBytes >= 1024 * 1024) {
                 if (!flush()) {
                     return new Step(processed, true);
                 }

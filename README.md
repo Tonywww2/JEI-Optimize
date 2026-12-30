@@ -21,7 +21,7 @@ In large modpacks, JEI spends several seconds building its ingredient search ind
 
   Visible effect: the game remains responsive while the bar advances, and the JEI item list appears complete in one update instead of repeatedly rebuilding partial pages.
 
-  On JEI builds with Lucene search (15.73+, 19.68+, 29.51+), ingredients are added to JEI's own search on client ticks, then JEI finishes its search storages before the sidebar appears. A storage that takes under 1 ms can share its tick with one more storage if over 1 ms remains in the budget. Builds that create the whole search in one factory call (15.24-15.72, 19.42-19.67, 29.43-29.50) receive an empty search that is filled the same way, with JEI's bulk builders kept open until the last ingredient; JEI 19.37-19.39 collect the constructor's individual adds instead. If a deferred write fails, JET retries once using a fresh native search on the client thread. Leaving the world cancels the build.
+  On supported Lucene builds (15.73+, 19.68+, 29.51+), JET refreshes verified JEI indexes on the client thread. Large pending queues can be refreshed in stages. Other search providers keep their native behavior. On factory builds (15.24–15.72, 19.42–19.67, 29.43–29.50), small bulk builders can finish in the remaining tick budget. JEI 19.37–19.39 use individual insertions. If a deferred write fails, JET retries once with a fresh native search on the client thread. Leaving the world cancels the build.
 
   During a resource reload or language change, JET refreshes the full index before publishing the sidebar. Early builds with incompatible search insertion methods, including JEI 15.20.0.111, use JEI's native filter.
 
@@ -56,6 +56,8 @@ That version built the search index on worker threads. JEI startup has since mov
 
 In All the Mods 9 (about 90,000 ingredients), the 0.14.0 startup fixes cut JEI's own startup timer from 305 s to 218 s and its longest frame from 166 s to 7.5 s compared with 0.13.8; see [docs/tasks/atm9-startup-remediation.md](docs/tasks/atm9-startup-remediation.md).
 
+The [pre-release comparison for 0.15.1](docs/shared-index-scheduling-0.15.0.md) covers Forge 1.20.1, SDBF, ATM9 and ATM11. It reports recipe references, time to a visible sidebar, process CPU time and search checks separately. The unmodified SDBF pack uses a separate runtime-ready measurement because its first-join screen can obscure the sidebar.
+
 Results vary with hardware and pack size. Measure your own with `scripts/measure-optimizations.ps1` (see [docs/optimization-measurement.md](docs/optimization-measurement.md)).
 
 ## Requirements
@@ -89,6 +91,7 @@ replaced the client font's text measurement; replacement layout engines may only
 | `mainThreadPlugins` | async | Five known plugin IDs | Route matching JEI plugin callbacks to the client thread. Add a full `modid:path`, or just `modid` to match every plugin from that mod. |
 | `asyncIngredientFilter` | async | `true` | Build the filter on client ticks and publish the complete sidebar once. Set both this key and `deferredIngredientFilter` to false to turn it off. |
 | `ingredientFilterBudgetMs` | async | `10` | Target time for a client tick of indexing, in milliseconds. One ingredient or storage write can exceed it. |
+| `adaptiveScheduling` | async | `true` | Share the current tick among waiting tasks. Adjust the end-of-slice reserve and writer batches using recent costs and queue pressure. |
 | `ingredientFilterChunkSize` | async | `500` | Ingredients per progress step. JET checks the deadline after each ingredient. |
 | `parallelVanillaRecipes` | async | `false` | Pre-resolve recipe ingredients during the first asynchronous startup only. Experimental and disabled by default. |
 | `workerThreads` | async | `0` | Worker count for derived tasks; `0` selects CPU cores minus two, clamped to 1-8. |
@@ -108,6 +111,7 @@ replaced the client font's text measurement; replacement layout engines may only
 | `compactIronsSpellsImbuing` | jeiContent | `true` | Compact optional Iron's Spells Arcane Anvil imbuing combinations while preserving every item and spell level. |
 | `indexedBrewingLookup` | jeiContent | `true` | Replace repeated brewing recipe scans with a generation-scoped hash index that falls back if it diverges. |
 | `skipRedundantMenuUpdates` | jeiContent | `true` | On supported JEI builds, calculate hidden anvil/grindstone results once after both inputs are installed. |
+| `sharedRecipeIndex` | syncOptimizations | `true` | Share matching recipe sequences across ingredient UIDs within one recipe type and role. Restart the client after changing this setting. |
 | `lazyRecipeLayouts` | syncOptimizations | `true` | On legacy eager-layout JEI builds, create large categories one visible page at a time. |
 | `lazyRecipeLayoutThreshold` | syncOptimizations | `200` | Recipe count above which legacy lazy layouts activate; affected categories skip bookmark/craftable-first sorting. |
 | `aggressiveCelestialForgeReinforce` | jeiContent | `false` | Limit Celestial Forge reinforce previews to representative item families. This can remove direct focus hits. |
@@ -118,6 +122,8 @@ replaced the client font's text measurement; replacement layout engines may only
 | `prefilterTinkersIngredients` | jeiContent | `false` | Remove `#tconstruct:modifiable` and `#tconstruct:parts` stacks before JEI builds its global item index. |
 | `tinkersIngredientFilterAdditionalTags` | jeiContent | `""` | Comma-separated item tags added to the Tinkers prefilter; a leading `#` is optional. |
 
+On supported MineColonies builds, `syncOptimizations.cacheMineColoniesToolScan` also reuses negative tool checks for plain items with default Forge actions within a single job. Stateful items, custom actions, matching tools and the original mining-level sort still run through MineColonies.
+
 Remaining flags in the file are experimental and off by default.
 
 ## Measuring the effect
@@ -125,6 +131,8 @@ Remaining flags in the file are experimental and off by default.
 `scripts/measure-optimizations.ps1` helps you run a before/after comparison of JEI startup timings in your own instance. See [docs/optimization-measurement.md](docs/optimization-measurement.md) for the full procedure.
 
 For loading memory, allocation stacks and retained-object analysis, see the [three-version memory study](docs/memory-study-2026-10-13.md) and `scripts/test-jei-memory.ps1`.
+
+The [P0–P2 performance report](docs/performance-p0-p2-0.15.0.md) covers the FI build, per-stage allocations, CPU, sidebar latency and search checks. The opt-in benchmark can record startup spans in JFR. Run `java scripts/StartupProfileSummary.java recording.jfr` to summarize one startup, including sampled CPU load and GC pauses. See the [Forge and ATM11 follow-up](docs/startup-regressions-0.15.0.md) for paired measurements and [future loading strategies](docs/jei-loading-directions.md) for design options.
 
 The [0.15.0 implementation report](docs/implementation-0.14.11.md) includes paired sidebar timings, allocation measurements, resource reload tests and compatibility results.
 
@@ -210,6 +218,13 @@ is created on the placeholder's first draw after the runtime is published.
 - During the first asynchronous startup, `VanillaRecipeWarmup` checks the recipe count against `parallelThreshold`. If the work splits into at least two chunks, the startup thread and workers resolve ingredient tags before JEI validates the recipes.
 - JEI keeps control of validation, ordering and registration. Leaving the world cancels queued work and releases the startup thread.
 - Modded `Recipe` implementations and ingredient caches may perform mutable or main-thread-only work. The feature therefore defaults off and should only be enabled after testing the target modpack.
+
+### Shared recipe lookups
+
+Each supported JEI reverse map owns its entries. A UID with one recipe stores that reference directly.
+UIDs that receive the same recipe objects in the same order can share an array, each with its own
+visible length. A different next recipe splits the sequence. JEI retains its ingredient enumeration,
+runtime visibility rules and the original lookup order. Unknown map layouts use JEI's implementation.
 
 ### Generated recipe compaction
 

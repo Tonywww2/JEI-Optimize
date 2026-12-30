@@ -4,6 +4,34 @@ All notable changes to Just Enough Threads are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.15.1
+
+### Improved
+
+- Supported JEI versions can share matching recipe lists across ingredients. Each ingredient
+  keeps its own recipe order and receives new entries independently.
+- Search indexing now shares the remaining tick budget among queued tasks and adjusts batch
+  sizes using recent processing times and queue pressure.
+- Small search indexes can finish within the current tick. Large Lucene indexes can flush
+  in stages. Custom search providers no longer receive synthetic queries.
+- Reduced temporary allocations while processing configuration paths, MezzConfig descriptions
+  and component checks on compatible Placebo versions.
+- MineColonies can reuse failed tool checks for unchanged plain items within a job.
+  Custom actions and mining-level sorting are preserved.
+
+### Fixed
+
+- Restored missing Sophisticated Storage crafting recipes when another mod supplies a
+  dynamic recipe without a static result.
+- Celestial Forge reinforcement caches release their lock before running item callbacks.
+  Reloading resources or disconnecting clears the cache.
+
+### Configuration
+
+Both new optimizations are enabled by default. Startup time and CPU usage vary by modpack.
+To restore JEI's original recipe storage, set `syncOptimizations.sharedRecipeIndex` to false
+and restart the client. Set `async.adaptiveScheduling` to false to restore fixed scheduling.
+
 ## 0.15.0
 
 ### Improved

@@ -1,82 +1,86 @@
 package com.tonywww.jeioptimize.compat.celestialforge;
 
+import com.google.common.collect.MapMaker;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
-import com.tonywww.jeioptimize.platform.recipe.RecipeIngredientAccess;
+import com.tonywww.jeioptimize.core.runtime.ResourceRevision;
 import net.minecraft.world.item.crafting.Ingredient;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentMap;
 
+/** One generation and resource revision. A return callback always writes to its original scope. */
 public final class CelestialForgeReinforceCache {
-    private static final Map<Object, CacheEntry> CACHE = Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile CelestialForgeReinforceCache active;
 
-    private CelestialForgeReinforceCache() {
+    private final long generation;
+    private final long revision;
+    // Weak identity avoids calling a recipe's hashCode/equals under a map lock.
+    private final ConcurrentMap<Object, Entry> recipes = new MapMaker().weakKeys().makeMap();
+    private final CelestialForgeReinforceInputPool pool = new CelestialForgeReinforceInputPool(this::current);
+
+    private CelestialForgeReinforceCache(long generation, long revision) {
+        this.generation = generation;
+        this.revision = revision;
     }
 
-    public static void clear() {
-        CACHE.clear();
+    public static synchronized void clear() {
+        active = null;
     }
 
-    public static Ingredient getInput(Object recipe) {
-        CacheEntry entry = CACHE.get(recipe);
-        return isCurrent(entry) ? copyNonEmpty(entry.input()) : null;
-    }
-
-    public static Ingredient getResult(Object recipe) {
-        CacheEntry entry = CACHE.get(recipe);
-        return isCurrent(entry) ? copyNonEmpty(entry.result()) : null;
-    }
-
-    public static void putInput(Object recipe, Ingredient input) {
-        Ingredient cachedInput = copyNonEmpty(input);
-        if (recipe == null || cachedInput == null) {
-            return;
+    public static CelestialForgeReinforceCache capture(long generation) {
+        var scope = active;
+        if (scope != null && generation == scope.generation && scope.current()) {
+            return scope;
         }
-        synchronized (CACHE) {
-            CacheEntry entry = CACHE.get(recipe);
-            long generation = JeiOptRuntimeState.currentGeneration();
-            Ingredient result = entry != null && entry.generation() == generation ? entry.result() : null;
-            CACHE.put(recipe, new CacheEntry(generation, cachedInput, result));
-        }
-    }
-
-    public static void putResult(Object recipe, Ingredient result) {
-        Ingredient cachedResult = copyNonEmpty(result);
-        if (recipe == null || cachedResult == null) {
-            return;
-        }
-        synchronized (CACHE) {
-            CacheEntry entry = CACHE.get(recipe);
-            long generation = JeiOptRuntimeState.currentGeneration();
-            Ingredient input = entry != null && entry.generation() == generation ? entry.input() : null;
-            CACHE.put(recipe, new CacheEntry(generation, input, cachedResult));
+        synchronized (CelestialForgeReinforceCache.class) {
+            if (!JeiOptRuntimeState.isCurrent(generation)) {
+                return null;
+            }
+            if (active == null || !active.current()) {
+                active = new CelestialForgeReinforceCache(generation, ResourceRevision.current());
+            }
+            return active;
         }
     }
 
-    private static boolean isCurrent(CacheEntry entry) {
-        return entry != null && entry.generation() == JeiOptRuntimeState.currentGeneration();
+    private boolean current() {
+        return active == this && JeiOptRuntimeState.isCurrent(generation) && ResourceRevision.current() == revision;
     }
 
-    private static Ingredient copyNonEmpty(Ingredient ingredient) {
-        if (ingredient == null) {
-            return null;
+    public Ingredient getInput(Object recipe, boolean aggressive, int limit) {
+        Ingredient pooled = pool.getOrCreate(recipe, aggressive, limit);
+        if (pooled != null || aggressive) {
+            return pooled;
         }
-        if (!RecipeIngredientAccess.canFlatten(ingredient)) {
-            return ingredient;
-        }
-        net.minecraft.world.item.ItemStack[] items = RecipeIngredientAccess.items(ingredient);
-        if (!isCacheableItemCount(items.length)) {
-            return null;
-        }
-        return RecipeIngredientAccess.ofStacks(Arrays.stream(items).map(net.minecraft.world.item.ItemStack::copy));
+        Entry entry = recipes.get(recipe);
+        return entry == null ? null : read(entry.input);
     }
 
-    static boolean isCacheableItemCount(int itemCount) {
-        return itemCount > 0;
+    public Ingredient getResult(Object recipe) {
+        Entry entry = recipes.get(recipe);
+        return entry == null ? null : read(entry.result);
     }
 
-    private record CacheEntry(long generation, Ingredient input, Ingredient result) {
+    private Ingredient read(Ingredient value) {
+        Ingredient copy = ReinforceIngredients.copyNonEmpty(value);
+        return current() ? copy : null;
+    }
+
+    public void putInput(Object recipe, Ingredient input) {
+        Ingredient copy = current() ? ReinforceIngredients.copyNonEmpty(input) : null;
+        if (copy != null && current()) {
+            recipes.computeIfAbsent(recipe, ignored -> new Entry()).input = copy;
+        }
+    }
+
+    public void putResult(Object recipe, Ingredient result) {
+        Ingredient copy = current() ? ReinforceIngredients.copyNonEmpty(result) : null;
+        if (copy != null && current()) {
+            recipes.computeIfAbsent(recipe, ignored -> new Entry()).result = copy;
+        }
+    }
+
+    private static final class Entry {
+        volatile Ingredient input;
+        volatile Ingredient result;
     }
 }

@@ -2,6 +2,7 @@ package com.tonywww.jeioptimize.core.publication.client;
 
 import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.core.diagnostics.client.JeiOptStartupDiagnostics;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptExecutors;
 
@@ -40,12 +41,14 @@ public final class JeiOptRuntimePublication {
             throw new IllegalStateException("JEI runtime callbacks were not captured");
         }
         JeiOptExecutors.runOnMainThreadAndWait(() -> {
-            int refreshed = JeiOptUiRefreshBatch.runAndPublish(callbacks, publication,
-                () -> JeiOptRuntimeState.isCurrent(generation));
-            JeiOptExecutors.checkJeiStartGeneration(generation);
-            ModInfo.LOGGER.info("JEI startup layout notifications coalesced: generation={}, refreshedGrids={}",
-                generation, refreshed);
-            JeiOptStartupDiagnostics.runtimePublished();
+            try (var phase = StartupProfile.phase("publication")) {
+                int refreshed = JeiOptUiRefreshBatch.runAndPublish(callbacks, publication,
+                    () -> JeiOptRuntimeState.isCurrent(generation));
+                JeiOptExecutors.checkJeiStartGeneration(generation);
+                ModInfo.LOGGER.info("JEI startup layout notifications coalesced: generation={}, refreshedGrids={}",
+                    generation, refreshed);
+                JeiOptStartupDiagnostics.runtimePublished();
+            }
         });
     }
 

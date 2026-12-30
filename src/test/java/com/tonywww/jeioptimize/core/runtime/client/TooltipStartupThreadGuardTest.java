@@ -29,6 +29,7 @@ public final class TooltipStartupThreadGuardTest {
             verifySuccessAndFailure(generation);
             verifyCancellationAndReplacement(generation);
             verifyTickCancellation(generation);
+            verifyContinuation(generation);
             verifyQueuedCancellation(generation);
             verifyWorkerShutdown(generation, false);
             verifyWorkerShutdown(generation, true);
@@ -164,6 +165,37 @@ public final class TooltipStartupThreadGuardTest {
         JeiOptClientTickQueue.enqueue(generation - 1, null, () -> { throw new AssertionError("stale compact ran"); });
         JeiOptClientTickQueue.drain(2, Long.MAX_VALUE);
         check(JeiOptClientTickQueue.size() == 0, "terminal work cannot be requeued");
+    }
+
+    private static void verifyContinuation(long generation) {
+        long limit = System.nanoTime() + 1_000_000_000L;
+        long now = limit - 10_000_000L;
+        JeiOptClientTickQueue.enqueue(() -> check(JeiOptClientTickQueue.sliceDeadline(now) == now + 5_000_000L,
+            "leave time for the next waiting task"));
+        JeiOptClientTickQueue.enqueue(() -> check(JeiOptClientTickQueue.sliceDeadline(now) == limit,
+            "last owner can use all remaining time"));
+        JeiOptClientTickQueue.drain(2, limit);
+        var calls = new StringBuilder();
+        var owner = new CompletableFuture<Void>();
+        JeiOptClientTickQueue.enqueue(() -> {
+            JeiOptClientTickQueue.continueOrEnqueue(generation, owner, () -> {
+                calls.append('a');
+                return true;
+            }, 0);
+            calls.append('b');
+        });
+        JeiOptClientTickQueue.drain(1, Long.MAX_VALUE);
+        check(calls.toString().equals("ab"), "continue immediately with a free tick budget");
+        JeiOptClientTickQueue.enqueue(() -> JeiOptClientTickQueue.continueOrEnqueue(generation, owner, () -> {
+            calls.append('d');
+            JeiOptClientTickQueue.clear();
+            return false;
+        }, 0));
+        JeiOptClientTickQueue.enqueue(() -> { calls.append('c'); });
+        JeiOptClientTickQueue.drain(2, Long.MAX_VALUE);
+        check(calls.toString().equals("abc"), "do not jump the queue");
+        JeiOptClientTickQueue.drain(1, Long.MAX_VALUE);
+        check(calls.toString().equals("abcd") && owner.isCancelled(), "stale retry cannot cross a clear");
     }
 
     private static void verifyCancellationAndReplacement(long generation) throws Exception {

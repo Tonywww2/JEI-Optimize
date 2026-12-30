@@ -1,7 +1,6 @@
 package com.tonywww.jeioptimize.platform.jei.client;
 
 import com.tonywww.jeioptimize.compat.celestialforge.CelestialForgeReinforceCache;
-import com.tonywww.jeioptimize.compat.celestialforge.CelestialForgeReinforceInputPool;
 import com.tonywww.jeioptimize.compat.embers.client.EmbersDawnstoneAnvilCompactor;
 import com.tonywww.jeioptimize.compat.ironfurnaces.client.IronFurnacesGeneratorCompactor;
 import com.tonywww.jeioptimize.compat.irons.IronsSpellsRecipeCompactor;
@@ -149,7 +148,6 @@ public final class JeiOptStartupDriver {
         cleanup.run(BrewingRecipeIndex::clear);
         cleanup.run(JeiPluginCallContext::clearCounts);
         clearResourceCaches(cleanup);
-        cleanup.run(CelestialForgeReinforceInputPool::clear);
         cleanup.run(EmbersDawnstoneAnvilCompactor::clear);
         cleanup.run(IronFurnacesGeneratorCompactor::clear);
         cleanup.run(IronsSpellsRecipeCompactor::clear);

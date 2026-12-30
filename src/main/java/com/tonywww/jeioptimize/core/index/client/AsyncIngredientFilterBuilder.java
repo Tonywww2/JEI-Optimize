@@ -1,8 +1,11 @@
 package com.tonywww.jeioptimize.core.index.client;
 
+import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.core.runtime.JeiOptStartupProgressState;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
+import com.tonywww.jeioptimize.platform.index.client.TooltipUseProfile;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.gui.ingredients.IListElement;
@@ -71,6 +74,20 @@ public final class AsyncIngredientFilterBuilder {
         long generation,
         ElementPrefixParser parser
     ) {
+        return buildBudgetedAsync(elements, hiddenStateUpdater, search, elementAppender, requestedChunkSize, generation,
+            parser, null);
+    }
+
+    public static CompletableFuture<IElementSearch> buildBudgetedAsync(
+        List<? extends IListElementInfo<?>> elements,
+        HiddenStateUpdater hiddenStateUpdater,
+        IElementSearch search,
+        ElementAppender elementAppender,
+        int requestedChunkSize,
+        long generation,
+        ElementPrefixParser parser,
+        BooleanSupplier beforeBatch
+    ) {
         int chunkSize = Math.max(1, requestedChunkSize);
         int chunkCount = (elements.size() + chunkSize - 1) / chunkSize;
         CompletableFuture<IElementSearch> future = new CompletableFuture<>();
@@ -112,31 +129,52 @@ public final class AsyncIngredientFilterBuilder {
         JeiOptClientTickQueue.enqueue(generation, future, new BooleanSupplier() {
             // The tick queue owns this cursor exclusively on the client thread.
             private int nextIndex;
+            private final AdaptiveIndexSchedule schedule =
+                !elements.isEmpty() && JeiOptFeatureFlags.adaptiveScheduling() ? new AdaptiveIndexSchedule() : null;
+            private final TooltipUseProfile tooltips = StartupProfile.active() ? new TooltipUseProfile() : null;
 
             @Override
             public boolean getAsBoolean() {
                 try {
-                    boolean processed = false;
-                    while (nextIndex < elements.size()
-                        && (shadow == null || shadow.canCapture())
-                        && (!processed || JeiOptClientTickQueue.hasTimeRemaining())) {
-                        if (future.isDone() || !JeiOptRuntimeState.isCurrent(generation)) {
-                            future.cancel(false);
-                            return true;
+                    if (beforeBatch != null && nextIndex > 0 && nextIndex < elements.size()
+                        && !future.isDone() && JeiOptRuntimeState.isCurrent(generation)
+                        && beforeBatch.getAsBoolean() && !JeiOptClientTickQueue.hasTimeRemaining(1_000_000L)) {
+                        return false;
+                    }
+                    try (var phase = StartupProfile.phase("extract");
+                         var batch = new IndexBatchContext(phase);
+                         var scope = tooltips == null ? null : tooltips.enter()) {
+                        int startIndex = nextIndex;
+                        if (schedule != null) {
+                            schedule.begin();
                         }
-                        int index = nextIndex++;
-                        IListElementInfo<?> info = elements.get(index);
-                        hiddenStateUpdater.update(info.getElement());
-                        if (shadow == null) {
-                            elementAppender.add(search, info);
-                        } else {
-                            shadow.add(search, info, elementAppender);
+                        while (nextIndex < elements.size()
+                            && (shadow == null || shadow.canCapture())
+                            && (nextIndex == startIndex || (schedule == null
+                                ? JeiOptClientTickQueue.hasTimeRemaining() : schedule.getAsBoolean()))) {
+                            if (future.isDone() || !JeiOptRuntimeState.isCurrent(generation)) {
+                                future.cancel(false);
+                                return true;
+                            }
+                            int index = nextIndex++;
+                            IListElementInfo<?> info = elements.get(index);
+                            hiddenStateUpdater.update(info.getElement());
+                            if (shadow == null) {
+                                elementAppender.add(search, info);
+                            } else {
+                                shadow.add(search, info, elementAppender);
+                            }
+                            int completed = index + 1;
+                            if (completed % chunkSize == 0 || completed == elements.size()) {
+                                JeiOptStartupProgressState.markChunkCompleted(generation);
+                            }
                         }
-                        int completed = index + 1;
-                        if (completed % chunkSize == 0 || completed == elements.size()) {
-                            JeiOptStartupProgressState.markChunkCompleted(generation);
+                        if (schedule != null) {
+                            schedule.end(nextIndex - startIndex, false);
                         }
-                        processed = true;
+                        if (phase != null) {
+                            phase.count = nextIndex - startIndex;
+                        }
                     }
 
                     if (nextIndex < elements.size()) {
@@ -144,6 +182,9 @@ public final class AsyncIngredientFilterBuilder {
                     }
                     if (shadow != null && !shadow.finish(search)) {
                         return false;
+                    }
+                    if (tooltips != null) {
+                        tooltips.report();
                     }
                     JeiOptStartupProgressState.markReady(generation);
                     future.complete(search);

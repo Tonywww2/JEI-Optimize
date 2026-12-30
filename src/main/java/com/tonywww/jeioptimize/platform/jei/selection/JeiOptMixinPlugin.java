@@ -120,7 +120,33 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                     || Requirement.method("", "drawForeground", descriptor).isPresentIn(overlay));
         }
         if (!EarlyMixinConfig.get("general.enabled", true)) {
+            // The off baseline needs the same pre-interception clock. The driver leaves startup synchronous.
+            return STARTER_MIXIN.equals(mixinClassName) && Boolean.getBoolean("jet.benchmark")
+                && Boolean.getBoolean("jet.benchmark.profile") && startupContract().lifecycle();
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "SharedRecipeIndexMixin$")) {
+            if (Boolean.getBoolean("jet.disableSharedRecipeIndex")
+                || !EarlyMixinConfig.get("syncOptimizations.sharedRecipeIndex", true)) {
+                return false;
+            }
+            String variant = RecipeIndexContract.select(readTarget(targetClassName),
+                readTarget("mezz.jei.library.recipes.collect.IngredientUidIndex"));
+            return !variant.isEmpty() && mixinClassName.equals(MIXIN_PACKAGE + "SharedRecipeIndexMixin$" + variant);
+        }
+        if ((MIXIN_PACKAGE + "compat.mezzconfig.ConfigPathReservationsMixin").equals(mixinClassName)) {
+            return !Boolean.getBoolean("jet.disableIndexPathReuse") && hasReservationNormalization(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "compat.mezzconfig.ConfigDescriptionMixin").equals(mixinClassName)) {
+            return !Boolean.getBoolean("jet.disableSchemaDescriptionReuse")
+                && IntegrationContracts.schemaDescription(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "compat.placebo.CachedObjectMixin").equals(mixinClassName)) {
+            //? if >=26.1 {
+            /*return !Boolean.getBoolean("jet.disablePlaceboComponentHash")
+                && IntegrationContracts.componentHash(readTarget(targetClassName));
+            *///?} else {
             return false;
+            //?}
         }
         if (mixinClassName.equals(MIXIN_PACKAGE + "accessor.JeiRuntimeAccessor")) {
             return hasRuntimeAccessContract(readTarget(targetClassName));
@@ -157,6 +183,19 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         }
         if ((MIXIN_PACKAGE + "compat.ali.AliGenericUtilsMixin").equals(mixinClassName)) {
             return hasAliManagedWait(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "compat.sophisticatedstorage.StorageCatalogMixin").equals(mixinClassName)) {
+            return !Boolean.getBoolean("jet.disableStorageNamespaceGuard")
+                && IntegrationContracts.storageNamespace(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "compat.minecolonies.MineColoniesJobRegistrationMixin").equals(mixinClassName)
+            || (MIXIN_PACKAGE + "compat.minecolonies.MineColoniesJobToolSlotMixin").equals(mixinClassName)) {
+            return EarlyMixinConfig.get("syncOptimizations.cacheMineColoniesToolScan", true)
+                && !Boolean.getBoolean("jet.disableMineColoniesJobTools")
+                && IntegrationContracts.jobTools(readTarget(MINECOLONIES_JEI_PLUGIN_CLASS),
+                    readTarget(IntegrationContracts.JOB_CATEGORY))
+                && readTarget(MINECOLONIES_TWEAKS_EXTENSION_CLASS) == null
+                && readTarget(MINECOLONIES_TWEAKS_TAGS_CLASS) == null;
         }
         if (MINECOLONIES_ATTRIBUTE_MODIFIERS_MIXIN.equals(mixinClassName)) {
             return EarlyMixinConfig.get("syncOptimizations.fixMineColoniesAttributeModifiers", true)
@@ -371,10 +410,39 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         return false;
     }
 
+    private static boolean hasReservationNormalization(ClassNode target) {
+        if (target == null) {
+            return false;
+        }
+        for (MethodNode method : target.methods) {
+            if (method.name.equals("replace") && method.desc.equals("(Ljava/lang/Object;Ljava/lang/String;Ljava/util/Collection;)V")
+                && (method.access & Opcodes.ACC_STATIC) == 0) {
+                for (AbstractInsnNode instruction : method.instructions) {
+                    if (instruction instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKEINTERFACE
+                        && call.owner.equals("java/nio/file/Path") && call.name.equals("normalize")
+                        && call.desc.equals("()Ljava/nio/file/Path;")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasTooltipGetter(ClassNode target) {
+        return Requirement.method("", "getTooltipStrings", "(Lmezz/jei/common/config/IIngredientFilterConfig;"
+                + "Lmezz/jei/api/runtime/IIngredientManager;)Ljava/util/Set;").isPresentIn(target);
+    }
+
     private boolean shouldApplyTooltipCapture(String targetClassName) {
         JeiOptCompatibilityState.setTooltipContract((char) 0, false);
         if (!EarlyMixinConfig.get("diagnostics.tooltipSearchMetrics", false) && !EarlyMixinConfig.get("async.tooltipSearchIndex", false)) {
-            return false;
+            if (!Boolean.getBoolean("jet.benchmark") || !Boolean.getBoolean("jet.benchmark.profile")) {
+                return false;
+            }
+            // Observation only. This does not grant the shadow index any capabilities.
+            ClassNode info = readTarget(targetClassName);
+            return info != null && hasTooltipGetter(info);
         }
         ClassNode target = readTarget(targetClassName);
         ClassNode search = readTarget("mezz.jei.gui.search.ElementSearch");
@@ -390,8 +458,7 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         char prefix = detectTooltipPrefix(parser);
         boolean compatible = prefix != 0
             && hasTooltipSettingsContract(readTarget("mezz.jei.common.config.IIngredientFilterConfig"))
-            && Requirement.method("", "getTooltipStrings", "(Lmezz/jei/common/config/IIngredientFilterConfig;"
-                + "Lmezz/jei/api/runtime/IIngredientManager;)Ljava/util/Set;").isPresentIn(target)
+            && hasTooltipGetter(target)
             && Requirement.method("", "getSearchResults", "(Lmezz/jei/gui/search/ElementPrefixParser$TokenInfo;)"
                 + "Ljava/util/Set;").isPresentIn(search)
             && Requirement.method("", "parseToken", "(Ljava/lang/String;)Ljava/util/Optional;").isPresentIn(parser);

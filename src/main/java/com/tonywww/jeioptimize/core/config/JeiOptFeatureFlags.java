@@ -285,6 +285,15 @@ public final class JeiOptFeatureFlags {
         return JeiMainThreadPluginPolicy.matches(pluginUid, configuredEntries);
     }
 
+    public static boolean adaptiveScheduling() {
+        if (Boolean.getBoolean("jet.disableAdaptiveScheduling")) {
+            return false;
+        }
+        JeiOptConfigSnapshot.Snapshot snapshot = JeiOptConfigSnapshot.current();
+        return snapshot != null ? snapshot.adaptiveScheduling()
+            : !configReady() || JeiOptConfig.ASYNC_ADAPTIVE_SCHEDULING.get();
+    }
+
     public static int ingredientFilterBudgetMs() {
         JeiOptConfigSnapshot.Snapshot snapshot = JeiOptConfigSnapshot.current();
         return snapshot != null

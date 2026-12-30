@@ -6,6 +6,7 @@ import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.core.config.JeiMainThreadPluginPolicy;
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.publication.client.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.core.recipe.JeiRecipeGenerationLimiter;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
@@ -75,7 +76,10 @@ public abstract class PluginCallerMixin {
             || JeiMainThreadPluginPolicy.requiresMainThread(pluginUid, title, JeiOptTextMeasurement::requiresClientThread)
             || JeiOptFeatureFlags.pluginRequiresMainThread(pluginUid);
         Runnable pluginCall = () -> {
-            try {
+            try (var phase = StartupProfile.phase("registration")) {
+                if (phase != null) {
+                    phase.detail = title + " / " + pluginClass;
+                }
                 JeiOptDiagnostics.callPluginWithTiming(title, context.pluginUid(), () ->
                     JeiPluginCallContext.runWithPlugin(context, () -> consumer.accept(modPlugin)));
             } finally {

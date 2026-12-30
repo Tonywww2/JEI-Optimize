@@ -1,8 +1,11 @@
 package com.tonywww.jeioptimize.dev.client;
 
 import com.tonywww.jeioptimize.core.ModInfo;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.core.runtime.JeiOptStartupProgressState;
+import com.tonywww.jeioptimize.platform.dev.client.RecipeFocusCheck;
+import com.tonywww.jeioptimize.platform.dev.client.ResultDigest;
 import jdk.jfr.Event;
 import jdk.jfr.Name;
 import jdk.jfr.StackTrace;
@@ -11,17 +14,21 @@ import mezz.jei.api.runtime.IJeiRuntime;
 import mezz.jei.gui.ingredients.IListElementInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
 public final class JeiOptBenchmark {
     public static final boolean ENABLED = Boolean.getBoolean("jet.benchmark");
+    // Some packs deliberately hide the grid for an empty filter or display a first-join screen.
+    // Opt into a distinct endpoint so the measurement cannot be mistaken for a rendered sidebar.
+    private static final boolean RUNTIME_ONLY = Boolean.getBoolean("jet.benchmark.runtimeOnly");
     private static final String[] QUERIES = {"", "iron", "$attack", "$durability", "$energy", "$mana",
         "@minecraft", "@minecolonies", "$tool", "$a", "$zzzzzznotfound", "diamond"};
     private static IJeiRuntime runtime;
     private static Object level;
     private static long worldStarted;
-    private static long sidebarStarted;
+    private static long readyAt;
     private static long lastFrame;
     private static int queryCursor;
     private static int readyTicks;
@@ -56,13 +63,14 @@ public final class JeiOptBenchmark {
     }
 
     public static void clear() {
+        StartupProfile.clear();
         reloadCheck = null;
         deferredVisibility = 0;
         runtime = null;
         level = null;
         previousFilter = null;
         worldStarted = 0;
-        sidebarStarted = 0;
+        readyAt = 0;
         lastFrame = 0;
         queryCursor = 0;
         readyTicks = 0;
@@ -94,7 +102,7 @@ public final class JeiOptBenchmark {
         if (reloadCheck != null) {
             reloadCheck.tick(minecraft);
         }
-        if (!opened && minecraft.screen == null) {
+        if (!RUNTIME_ONLY && !opened && minecraft.screen == null) {
             minecraft.setScreen(new InventoryScreen(minecraft.player));
             opened = true;
             ModInfo.LOGGER.info("JET benchmark inventory opened: generation={}, startupBlocked={}",
@@ -109,7 +117,15 @@ public final class JeiOptBenchmark {
             }
             reloadCheck = null;
         }
-        if (sidebarStarted == 0 || ++readyTicks <= 60) {
+        if (RUNTIME_ONLY && readyAt == 0) {
+            readyAt = System.nanoTime();
+            StartupProfile.mark("runtime-ready");
+            mark("runtime-ready", readyAt - worldStarted);
+            ModInfo.LOGGER.info("JET benchmark runtime ready: generation={}, screen={}, worldToRuntimeMs={}",
+                JeiOptRuntimeState.currentGeneration(), minecraft.screen == null ? "none" : minecraft.screen.getClass().getName(),
+                (readyAt - worldStarted) / 1_000_000L);
+        }
+        if (readyAt == 0 || ++readyTicks <= 60) {
             return;
         }
         if (readyTicks == 61 && Boolean.getBoolean("jet.benchmark.requireBookmarks")) {
@@ -134,17 +150,42 @@ public final class JeiOptBenchmark {
             query.kind = "query";
             query.generation = JeiOptRuntimeState.currentGeneration();
             query.index = index;
-            long started = System.nanoTime();
             String queryText = QUERIES[index];
             if (queryText.startsWith("$")) {
                 queryText = System.getProperty("jet.benchmark.tooltipPrefix", "$") + queryText.substring(1);
             }
-            filter.setFilterText(queryText);
-            query.count = filter.getFilteredIngredients(VanillaTypes.ITEM_STACK).size();
-            query.nanos = System.nanoTime() - started;
+            boolean firstSearch = StartupProfile.active() && queryCursor == 1;
+            List<ItemStack> results;
+            try (var phase = firstSearch ? StartupProfile.phase("first-search") : null) {
+                long started = System.nanoTime();
+                filter.setFilterText(queryText);
+                results = filter.getFilteredIngredients(VanillaTypes.ITEM_STACK);
+                query.count = results.size();
+                query.nanos = System.nanoTime() - started;
+            }
             query.commit();
+            if (firstSearch) {
+                StartupProfile.mark("first-search");
+            }
+            if (StartupProfile.ENABLED && queryCursor >= QUERIES.length * 9) {
+                try {
+                    ResultDigest digest = ResultDigest.of(runtime, results);
+                    ModInfo.LOGGER.info("JET result index={} count={} sha256={} itemOrder={} itemCounts={} stackMultiset={}",
+                        index, results.size(), digest.ordered(), digest.itemOrder(), digest.itemCounts(), digest.stackMultiset());
+                } catch (RuntimeException | LinkageError failure) {
+                    // Incomplete comparisons must be conspicuous, but cannot prevent the benchmark from exiting.
+                    ModInfo.LOGGER.warn("JET result digest unavailable for query {}", index, failure);
+                }
+            }
             queryCursor++;
             return;
+        }
+        if (StartupProfile.ENABLED) {
+            try {
+                RecipeFocusCheck.run(runtime);
+            } catch (RuntimeException | LinkageError failure) {
+                ModInfo.LOGGER.warn("JET focus lookup failed", failure);
+            }
         }
         filter.setFilterText(previousFilter);
         done = true;
@@ -156,10 +197,17 @@ public final class JeiOptBenchmark {
     }
 
     public static void frame() {
-        if (!ENABLED || worldStarted == 0 || done) {
+        if (!ENABLED || done || worldStarted == 0 && !StartupProfile.ENABLED) {
             return;
         }
         long now = System.nanoTime();
+        if (StartupProfile.active()) {
+            StartupProfile.frame();
+        } else if (worldStarted == 0) {
+            // Keep the start of the frame which will enter JEI startup.
+            lastFrame = now;
+            return;
+        }
         if (lastFrame != 0) {
             Sample frame = new Sample();
             frame.kind = "frame";
@@ -171,14 +219,15 @@ public final class JeiOptBenchmark {
     }
 
     public static void sidebarDrawn() {
-        if (!ENABLED || sidebarStarted != 0 || worldStarted == 0 || runtime == null
+        if (!ENABLED || RUNTIME_ONLY || readyAt != 0 || worldStarted == 0 || runtime == null
             || JeiOptStartupProgressState.blocksJeiInput() || !runtime.getIngredientListOverlay().isListDisplayed()
             || runtime.getIngredientListOverlay().getVisibleIngredients(VanillaTypes.ITEM_STACK).isEmpty()) {
             return;
         }
-        sidebarStarted = System.nanoTime();
-        mark("sidebar-drawn", sidebarStarted - worldStarted);
-        ModInfo.LOGGER.info("JET benchmark sidebar drawn: worldToSidebarMs={}", (sidebarStarted - worldStarted) / 1_000_000L);
+        readyAt = System.nanoTime();
+        StartupProfile.mark("sidebar");
+        mark("sidebar-drawn", readyAt - worldStarted);
+        ModInfo.LOGGER.info("JET benchmark sidebar drawn: worldToSidebarMs={}", (readyAt - worldStarted) / 1_000_000L);
     }
 
     private static void mark(String kind, long nanos) {
