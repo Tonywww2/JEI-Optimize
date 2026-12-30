@@ -21,6 +21,7 @@ public final class TooltipStartupThreadGuardTest {
         try {
             verifySuccessAndFailure(generation);
             verifyCancellationAndReplacement(generation);
+            verifyTickCancellation(generation);
             verifyQueuedCancellation(generation);
             verifyWorkerShutdown(generation, false);
             verifyWorkerShutdown(generation, true);
@@ -75,6 +76,42 @@ public final class TooltipStartupThreadGuardTest {
         JeiOptExecutors.shutdownWorkerExecutor();
     }
 
+    private static void verifyTickCancellation(long generation) throws Exception {
+        Future<?> waiter = JeiOptExecutors.runJeiStartAsync(generation, () -> {
+            try {
+                JeiOptClientTickQueue.awaitNextClientTick();
+                throw new AssertionError("cleared tick completed normally");
+            } catch (Error cancelled) {
+                if (!JeiOptExecutors.isJeiStartCancellation(cancelled)) {
+                    throw cancelled;
+                }
+            }
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (JeiOptClientTickQueue.size() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(1);
+        }
+        check(JeiOptClientTickQueue.size() == 1, "startup reached the tick barrier");
+        JeiOptClientTickQueue.clear();
+        waiter.get(5, TimeUnit.SECONDS);
+
+        var owner = new CompletableFuture<Void>();
+        owner.whenComplete((v, failure) -> JeiOptClientTickQueue.enqueue(() -> {}));
+        JeiOptClientTickQueue.enqueue(generation, owner, () -> {
+            JeiOptClientTickQueue.clear();
+            return false;
+        });
+        JeiOptClientTickQueue.drain(1, Long.MAX_VALUE);
+        check(owner.isCancelled() && JeiOptClientTickQueue.size() == 1, "discard old retry, retain reentrant work");
+        JeiOptClientTickQueue.drain(1, Long.MAX_VALUE);
+        check(JeiOptClientTickQueue.size() == 0, "new work drains once");
+        var finished = CompletableFuture.completedFuture(null);
+        JeiOptClientTickQueue.enqueue(generation, finished, () -> { throw new AssertionError("finished barrier repeated"); });
+        JeiOptClientTickQueue.enqueue(generation - 1, null, () -> { throw new AssertionError("stale compact ran"); });
+        JeiOptClientTickQueue.drain(2, Long.MAX_VALUE);
+        check(JeiOptClientTickQueue.size() == 0, "terminal work cannot be requeued");
+    }
+
     private static void verifyCancellationAndReplacement(long generation) throws Exception {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -82,6 +119,8 @@ public final class TooltipStartupThreadGuardTest {
         Future<?> cancelled = JeiOptExecutors.runJeiStartAsync(generation, () -> {
             try {
                 check(JeiOptExecutors.isJeiStartThread(), "cancelled task initially owns the guard");
+                JeiOptRuntimePublication.deferCallbacks(generation, () -> { throw new AssertionError("stale callback"); });
+                JeiOptRuntimePublication.deferInstallation(() -> { throw new AssertionError("stale runtime"); });
                 entered.countDown();
                 awaitIgnoringInterrupts(release);
                 check(JeiOptExecutors.isJeiStartThread(), "cancelled task owns the guard until it exits");
@@ -94,11 +133,17 @@ public final class TooltipStartupThreadGuardTest {
         try {
             await(entered);
             check(!JeiOptExecutors.isJeiStartThread(), "caller is excluded during startup");
+            var stale = JeiOptExecutors.runJeiStartAsync(generation - 1, () -> {
+                throw new AssertionError("stale startup entered the executor");
+            });
+            check(stale.isCancelled() && !cancelled.isDone(), "late submission cannot replace a newer startup");
             check(JeiOptExecutors.cancelJeiStart(), "running startup is cancelled");
             check(cancelled.isCancelled(), "future can finish before the cancelled task exits");
             Future<?> replacement = JeiOptExecutors.runJeiStartAsync(generation, () -> {
                 check(exited.isDone(), "replacement waits for cancelled task to exit");
                 check(JeiOptExecutors.isJeiStartThread(), "replacement reacquires the guard");
+                var actions = JeiOptExecutors.startActions();
+                check(actions.callbacks == null && actions.install == null, "startup tasks never share pending publication");
             });
             release.countDown();
             replacement.get(10, TimeUnit.SECONDS);

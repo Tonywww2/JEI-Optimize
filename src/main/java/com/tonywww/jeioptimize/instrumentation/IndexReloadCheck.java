@@ -1,8 +1,8 @@
 package com.tonywww.jeioptimize.instrumentation;
 
-import com.tonywww.jeioptimize.JeiOptimize;
-import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
+import com.tonywww.jeioptimize.runtime.ResourceRevision;
 import mezz.jei.gui.ingredients.IListElementInfo;
 import mezz.jei.gui.search.IElementSearch;
 import net.minecraft.client.Minecraft;
@@ -34,8 +34,8 @@ final class IndexReloadCheck {
         }
         var progress = JeiOptStartupProgressState.snapshot();
         if (progress.stage() == JeiOptStartupProgressState.Stage.INDEXING && progress.fraction() >= 0.1) {
-            initialRevision = JeiOptFilterBootstrap.resourceRevision();
-            JeiOptimize.LOGGER.info("JET benchmark reloading during indexing: progress={}, expected={}",
+            initialRevision = ResourceRevision.current();
+            ModInfo.LOGGER.info("JET benchmark reloading during indexing: progress={}, expected={}",
                 progress.fraction(), expected.size());
             reload = minecraft.reloadResourcePacks().thenRun(() -> {
                 if (JeiOptStartupProgressState.snapshot().stage() != JeiOptStartupProgressState.Stage.INDEXING) {
@@ -53,7 +53,7 @@ final class IndexReloadCheck {
             return false;
         }
         reload.join();
-        if (JeiOptFilterBootstrap.resourceRevision() <= initialRevision) {
+        if (ResourceRevision.current() <= initialRevision) {
             throw new IllegalStateException("JEI resource reload was not observed");
         }
         try {
@@ -76,7 +76,7 @@ final class IndexReloadCheck {
             } catch (NoSuchFieldException noCache) {
                 // Factory-era JEI does not have a separate elementInfoCache.
             }
-            JeiOptimize.LOGGER.info("JET benchmark index verified: ingredients={}, infoCache={}, missing=0",
+            ModInfo.LOGGER.info("JET benchmark index verified: ingredients={}, infoCache={}, missing=0",
                 expected.size(), cacheSize);
             return true;
         } catch (ReflectiveOperationException e) {

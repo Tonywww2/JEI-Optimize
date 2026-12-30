@@ -1,21 +1,37 @@
 package com.tonywww.jeioptimize.runtime;
 
 public final class JeiOptCompatibilityState {
-    private static volatile boolean asyncStartupSupported;
+    public enum Publication { UNSUPPORTED, LEGACY, MODERN }
+
+    /** Chosen once from the whole startup ABI, before any JEI class is initialized. */
+    public record Startup(boolean lifecycle, boolean callbackRouting, Publication publication) {
+        public boolean supported() {
+            return lifecycle && callbackRouting && publication != Publication.UNSUPPORTED;
+        }
+    }
+
+    private static volatile Startup startup = new Startup(false, false, Publication.UNSUPPORTED);
+    private static volatile boolean startupHooksEnabled;
     private static volatile boolean pluginTimerEndSupported;
     private static volatile boolean deferredVisibilitySupported;
-    private static volatile char tooltipPrefix;
-    private static volatile boolean trimTooltipStrings;
+    private record Tooltip(char prefix, boolean trimStrings) {}
+    private static volatile Tooltip tooltip = new Tooltip((char) 0, false);
 
     private JeiOptCompatibilityState() {
     }
 
-    public static boolean isAsyncStartupSupported() {
-        return asyncStartupSupported;
+    public static void setStartupContract(Startup contract) {
+        startup = contract;
+        startupHooksEnabled = contract.supported();
     }
 
+    public static boolean isAsyncStartupSupported() {
+        return startupHooksEnabled && startup.supported();
+    }
+
+    /** A late veto is allowed. An isolated hook cannot enable an unsupported combination. */
     public static void setAsyncStartupSupported(boolean supported) {
-        asyncStartupSupported = supported;
+        startupHooksEnabled = supported;
     }
 
     public static boolean isPluginTimerEndSupported() {
@@ -35,15 +51,14 @@ public final class JeiOptCompatibilityState {
     }
 
     public static char tooltipPrefix() {
-        return tooltipPrefix;
+        return tooltip.prefix();
     }
 
     public static boolean trimTooltipStrings() {
-        return trimTooltipStrings;
+        return tooltip.trimStrings();
     }
 
     public static void setTooltipContract(char prefix, boolean trimStrings) {
-        trimTooltipStrings = trimStrings;
-        tooltipPrefix = prefix;
+        tooltip = new Tooltip(prefix, trimStrings);
     }
 }

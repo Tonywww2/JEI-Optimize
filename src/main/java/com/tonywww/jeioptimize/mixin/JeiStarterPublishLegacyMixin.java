@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Mixin(targets = "mezz.jei.library.startup.JeiStarter", remap = false)
 public abstract class JeiStarterPublishLegacyMixin {
     @Redirect(
-        method = "start",
+        method = "start()V",
         at = @At(
             value = "INVOKE",
             target = "Lmezz/jei/common/Internal;setRuntime(Lmezz/jei/api/runtime/IJeiRuntime;)V"

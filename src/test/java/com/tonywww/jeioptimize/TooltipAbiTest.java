@@ -14,6 +14,7 @@ import org.objectweb.asm.tree.TypeInsnNode;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
@@ -21,7 +22,10 @@ import java.util.zip.ZipFile;
 
 public final class TooltipAbiTest {
     public static void main(String[] arguments) throws IOException {
+        TooltipArchitectureTest.verify();
         verifySelectionCleanup();
+        verifyEarlyConfigMigration();
+        TooltipStartupAbiTest.verify();
         var flags = EarlyMixinConfig.parse(java.util.List.of(
             "\uFEFF[other]", "enabled=false", "[general] # section", "enabled = true # comment",
             "[async]", "enabled=false", "tooltipSearchIndex = false", "parallelVanillaRecipes = unknown",
@@ -123,6 +127,8 @@ public final class TooltipAbiTest {
                     try (InputStream source = archive.getInputStream(callerEntry)) {
                         ClassNode caller = new ClassNode();
                         new ClassReader(source).accept(caller, 0);
+                        TooltipStartupAbiTest.verifyArchive(
+                            readOptionalClass(archive, "mezz/jei/library/startup/JeiStarter.class"), caller, argument);
                         check(JeiOptMixinPlugin.hasPluginCallbackRoutingContract(caller),
                             "released callback argument routing " + argument);
                         check(JeiOptMixinPlugin.hasPluginTimerEndContract(caller),
@@ -260,7 +266,7 @@ public final class TooltipAbiTest {
                         new ClassReader(source).accept(realGrid, 0);
                         boolean supported = JeiOptMixinPlugin.hasStartupGridRefreshContract(realGrid);
                         boolean legacySupported = JeiOptMixinPlugin.hasLegacyStartupGridRefreshContract(realGrid);
-                        if (argument.contains("15.20.0.111")) {
+                        if (isEarlyForgeSearch(argument)) {
                             check(!legacySupported && !supported, "skip early listener without isActive " + argument);
                         } else if (argument.contains("15.20.") || argument.contains("19.27.")) {
                             check(legacySupported && !supported, "legacy listener batching matches its own ABI " + argument);
@@ -323,11 +329,40 @@ public final class TooltipAbiTest {
         System.out.println("TooltipAbiTest passed");
     }
 
+    private static boolean isEarlyForgeSearch(String argument) {
+        String archive = Path.of(argument).getFileName().toString();
+        return archive.contains("15.20.0.105") || archive.contains("15.20.0.111");
+    }
+
+    private static void verifyEarlyConfigMigration() throws IOException {
+        Path dir = Files.createTempDirectory("jet-early-config-");
+        Path current = dir.resolve("justenoughthreads-client.toml");
+        Path legacy = dir.resolve("jei_optimize-client.toml");
+        try {
+            check(EarlyMixinConfig.load(dir).isEmpty(), "absent config leaves defaults");
+            Files.writeString(legacy, "\uFEFF[general]\nenabled=false\n[syncOptimizations]\nbatchGtceuRecipeRegistration=false\n");
+            var flags = EarlyMixinConfig.load(dir);
+            check(Boolean.FALSE.equals(flags.get("general.enabled"))
+                && Boolean.FALSE.equals(flags.get("syncOptimizations.batchGtceuRecipeRegistration"))
+                && Files.notExists(current), "first launch reads legacy flags without migrating them");
+            Files.copy(legacy, current);
+            check(EarlyMixinConfig.load(dir).equals(flags), "second launch after loader migration agrees");
+            Files.writeString(current, "[general]\nenabled=true\n");
+            check(EarlyMixinConfig.load(dir).equals(Map.of("general.enabled", true)), "do not merge old flags");
+            Files.write(current, new byte[] {(byte) 0xff});
+            check(EarlyMixinConfig.load(dir).isEmpty(), "unreadable current config never revives the old file");
+        } finally {
+            Files.deleteIfExists(current);
+            Files.deleteIfExists(legacy);
+            Files.deleteIfExists(dir);
+        }
+    }
+
     private static void verifySearchWrites(ZipFile archive, ClassNode filter, String variant, String argument) throws IOException {
         ClassNode search = readOptionalClass(archive, "mezz/jei/gui/search/IElementSearch.class");
         boolean legacy = "legacy".equals(variant);
         boolean supported = FilterMixinContracts.hasSearchWriteContract(search, legacy);
-        if (argument.contains("15.20.0.111")) {
+        if (isEarlyForgeSearch(argument)) {
             check(!supported && !FilterMixinContracts.hasSearchWriteContract(search, false),
                 "single-argument search insertion must retain JEI's native filter");
         } else if (variant != null) {
@@ -1032,7 +1067,7 @@ public final class TooltipAbiTest {
 
     /** The compiled injectors must name exactly the constructors and methods their gate verifies. */
     @SuppressWarnings("unchecked")
-    private static Map<String, ClassNode> targetCache(JeiOptMixinPlugin plugin) {
+    static Map<String, ClassNode> targetCache(JeiOptMixinPlugin plugin) {
         try {
             var field = JeiOptMixinPlugin.class.getDeclaredField("targetCache");
             field.setAccessible(true);

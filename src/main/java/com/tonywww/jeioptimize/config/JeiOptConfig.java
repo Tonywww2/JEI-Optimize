@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.config;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 //? if forge {
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.common.ForgeConfigSpec.BooleanValue;
@@ -27,8 +27,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 public final class JeiOptConfig {
-    private static final String CONFIG_NAME = JeiOptimize.MOD_ID + "-client.toml";
-    private static final String LEGACY_CONFIG_NAME = "jei_optimize-client.toml";
+    private static final String CONFIG_NAME = ModInfo.CLIENT_CONFIG;
+    private static final String LEGACY_CONFIG_NAME = ModInfo.LEGACY_CLIENT_CONFIG;
 
     //? if forge {
     public static final ForgeConfigSpec SPEC;
@@ -456,9 +456,9 @@ public final class JeiOptConfig {
         }
         try {
             Files.copy(legacy, current);
-            JeiOptimize.LOGGER.info("Migrated legacy config {} to {}", LEGACY_CONFIG_NAME, CONFIG_NAME);
+            ModInfo.LOGGER.info("Migrated legacy config {} to {}", LEGACY_CONFIG_NAME, CONFIG_NAME);
         } catch (IOException e) {
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "Could not migrate legacy config {} to {}; defaults will be used if the new file is absent",
                 LEGACY_CONFIG_NAME,
                 CONFIG_NAME,

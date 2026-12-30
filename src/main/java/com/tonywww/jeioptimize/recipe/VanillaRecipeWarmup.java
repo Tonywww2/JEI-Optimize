@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.recipe;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -67,7 +67,7 @@ public final class VanillaRecipeWarmup {
             resolve(recipes.subList(0, chunkSize), generation);
             JeiOptExecutors.awaitJeiStartTask(CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new)));
 
-            JeiOptimize.LOGGER.info(
+            ModInfo.LOGGER.info(
                 "JEI Optimize pre-resolved ingredients for {} recipes across {} chunks in {} ms",
                 recipes.size(),
                 chunkCount,
@@ -75,7 +75,7 @@ public final class VanillaRecipeWarmup {
             );
         } catch (RuntimeException | LinkageError e) {
             JeiOptExecutors.checkJeiStartActive();
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "JEI Optimize recipe ingredient pre-resolve failed; JEI baseline remains active", e);
         } finally {
             for (CompletableFuture<Void> task : pending) {

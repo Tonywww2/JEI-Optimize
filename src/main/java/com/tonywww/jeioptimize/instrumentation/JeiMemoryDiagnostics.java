@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.instrumentation;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
@@ -25,11 +25,11 @@ public final class JeiMemoryDiagnostics {
             Session session = new Session(generation);
             active = session;
             session.timer.scheduleAtFixedRate(session::sample, 250, 250, TimeUnit.MILLISECONDS);
-            JeiOptimize.LOGGER.info("JET memory diagnostics started: generation={}, intervalMs=250, scope=whole-jvm, explicitGc=false",
+            ModInfo.LOGGER.info("JET memory diagnostics started: generation={}, intervalMs=250, scope=whole-jvm, explicitGc=false",
                 generation);
         } catch (RuntimeException | LinkageError failure) {
             finish("sampler-failed");
-            JeiOptimize.LOGGER.warn("JET memory diagnostics unavailable; JEI startup continues", failure);
+            ModInfo.LOGGER.warn("JET memory diagnostics unavailable; JEI startup continues", failure);
         }
     }
 
@@ -43,7 +43,7 @@ public final class JeiMemoryDiagnostics {
         try {
             session.report(outcome);
         } catch (RuntimeException | LinkageError failure) {
-            JeiOptimize.LOGGER.warn("JET memory diagnostics could not report; JEI behavior is unchanged", failure);
+            ModInfo.LOGGER.warn("JET memory diagnostics could not report; JEI behavior is unchanged", failure);
         }
     }
 
@@ -82,7 +82,7 @@ public final class JeiMemoryDiagnostics {
             sample();
             var heap = memory.getHeapMemoryUsage();
             peakHeapUsed = Math.max(peakHeapUsed, heap.getUsed());
-            JeiOptimize.LOGGER.info(
+            ModInfo.LOGGER.info(
                 "JET memory diagnostics: generation={}, outcome={}, elapsedMs={}, heapUsedAtStartBytes={}, "
                     + "heapUsedAtEndBytes={}, observedHeapPeakBytes={}, heapCommittedBytes={}, heapMaxBytes={}, "
                     + "nonHeapUsedBytes={}, gcCollections={}, gcCollectionTimeMs={}, scope=whole-jvm, retainedHeap=notMeasured",

@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.recipe.RecipeIngredientRole;
@@ -70,11 +70,11 @@ public final class UltimateCarWorkshopCompactor {
                 List.of(wheel), List.of(wheel), List.of(wheel), List.of(wheel), List.of(wheel), List.of(wheel)
             )));
 
-            JeiOptimize.LOGGER.debug("JEI Optimize replaced Ultimate Car Mod's workshop combinations with 5 layout pages");
+            ModInfo.LOGGER.debug("JEI Optimize replaced Ultimate Car Mod's workshop combinations with 5 layout pages");
             return List.copyOf(recipes);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             if (WARNING_LOGGED.compareAndSet(false, true)) {
-                JeiOptimize.LOGGER.warn(
+                ModInfo.LOGGER.warn(
                     "Could not compact Ultimate Car Mod workshop recipes; using its original generator",
                     error
                 );

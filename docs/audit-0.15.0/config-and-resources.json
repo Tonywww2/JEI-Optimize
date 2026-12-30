@@ -1,0 +1,164 @@
+{
+  "commit": "b60df73",
+  "configFileNames": [
+    "justenoughthreads-client.toml",
+    "jei_optimize-client.toml"
+  ],
+  "clientConfig": {
+    "general": {
+      "enabled": true
+    },
+    "jeiContent": {
+      "disableAnvilRepairRecipes": false,
+      "disableAnvilEnchantRecipes": false,
+      "optimizeAnvilRepresentatives": true,
+      "anvilRepresentativesPerEnchantment": {
+        "default": 3,
+        "min": 1,
+        "max": 64
+      },
+      "anvilRepairRepresentatives": {
+        "default": 16,
+        "min": 0,
+        "max": 256
+      },
+      "optimizeGrindstoneRepresentatives": true,
+      "grindstoneRepresentativesPerEnchantment": {
+        "default": 3,
+        "min": 1,
+        "max": 64
+      },
+      "grindstoneRepairRepresentatives": {
+        "default": 16,
+        "min": 0,
+        "max": 256
+      },
+      "compactIronsSpellsImbuing": true,
+      "compactFuelRecipes": true,
+      "compactGeneratorGaloreFuels": true,
+      "compactMekanismNutritionalLiquifier": true,
+      "compactThermalStirlingFuels": true,
+      "cacheCelestialForgeReinforce": true,
+      "compactUltimateCarWorkshop": true,
+      "compactIronFurnacesGenerator": true,
+      "cacheSfmFallingAnvil": true,
+      "compactEmbersDawnstoneAnvil": true,
+      "cacheProductiveTreesStripperTools": true,
+      "compactTinkersCasting": true,
+      "indexedBrewingLookup": true,
+      "skipRedundantMenuUpdates": true,
+      "aggressiveCelestialForgeReinforce": false,
+      "aggressiveEmbersDawnstoneAnvil": false,
+      "aggressiveSfmFallingAnvil": false,
+      "aggressiveRepresentativesPerGroup": {
+        "default": 3,
+        "min": 1,
+        "max": 64
+      },
+      "aggressiveGenericRepairRepresentatives": {
+        "default": 16,
+        "min": 1,
+        "max": 256
+      },
+      "prefilterTinkersIngredients": false,
+      "tinkersIngredientFilterAdditionalTags": "",
+      "skipCreativeTabs": ""
+    },
+    "diagnostics": {
+      "pluginTiming": false,
+      "memoryDiagnostics": false,
+      "registrationCounts": false,
+      "tooltipSearchMetrics": false,
+      "stallWatchdog": true,
+      "stallThresholdSeconds": {
+        "default": 10,
+        "min": 0,
+        "max": 300
+      }
+    },
+    "syncOptimizations": {
+      "cacheScope": true,
+      "tooltipStringCache": true,
+      "batchIngredientFilterInit": true,
+      "sortKeyCache": true,
+      "delayCompact": true,
+      "batchGtceuRecipeRegistration": true,
+      "cacheMineColoniesToolScan": true,
+      "fixMineColoniesAttributeModifiers": true,
+      "lazyRecipeLayouts": true,
+      "lazyRecipeLayoutThreshold": {
+        "default": 200,
+        "min": 0,
+        "max": 1000000
+      }
+    },
+    "async": {
+      "searchPreheat": false,
+      "snapshotChunking": false,
+      "sortPreheat": false,
+      "recipeFocusPreheat": false,
+      "catalystPreheat": false,
+      "workerThreads": {
+        "default": 0,
+        "min": 0,
+        "max": 8
+      },
+      "parallelThreshold": {
+        "default": 250,
+        "min": 1,
+        "max": 1000000
+      },
+      "snapshotBudgetMs": {
+        "default": 2,
+        "min": 1,
+        "max": 10
+      },
+      "deferredIngredientFilter": true,
+      "tooltipSearchIndex": false,
+      "ingredientFilterBudgetMs": {
+        "default": 10,
+        "min": 1,
+        "max": 40
+      },
+      "ingredientFilterChunkSize": {
+        "default": 500,
+        "min": 50,
+        "max": 4000
+      },
+      "asyncIngredientFilter": true,
+      "parallelVanillaRecipes": false,
+      "asyncStartup": true,
+      "mainThreadPlugins": [
+        "alexscaves:alexscaves",
+        "experienceobelisk:jei_plugin",
+        "collectorsreap:jei_plugin",
+        "theurgy:jei_plugin",
+        "productivetrees:productivetrees"
+      ]
+    }
+  },
+  "jarResourcesSha256": {
+    "1.20.1": {
+      "META-INF/mods.toml": "ca46f5deeee294fc3728d441a3d1963d46f105d08df95411659b6a34136c10c2",
+      "META-INF/neoforge.mods.toml": "5215f89eb0c095e510544111faedff0614998e29df4918e06d0850fc38f0012e",
+      "assets/justenoughthreads/lang/en_us.json": "a8aeb14479ad21d0126b0fe06f1e577558a44796d00c0b688fa3b9b2d220b813",
+      "assets/justenoughthreads/lang/zh_cn.json": "46989c6f6bdc6772ea4471c0ea4bc22d77567d6ee6077cdbc23c650142c388d7",
+      "justenoughthreads.mixins.json": "9af2498c4476f8d778a2b510e6bb083acb752ac28f64d468075c6387b2acfb7d",
+      "pack.mcmeta": "f8ed836f3f8941e232a19e73e091b7e23ce699a669d971320a4000037bae8b15"
+    },
+    "1.21.1": {
+      "META-INF/mods.toml": "3c8563283a6be2f13db827b50a76d941552ce0b643b7a4d690984f6c1b858aae",
+      "META-INF/neoforge.mods.toml": "2bec292406df6ad349201db7a5cc4e22c2cc698dbbd2ca7431d9ad811c67b705",
+      "assets/justenoughthreads/lang/en_us.json": "a8aeb14479ad21d0126b0fe06f1e577558a44796d00c0b688fa3b9b2d220b813",
+      "assets/justenoughthreads/lang/zh_cn.json": "46989c6f6bdc6772ea4471c0ea4bc22d77567d6ee6077cdbc23c650142c388d7",
+      "justenoughthreads.mixins.json": "d8b9f12a6017925d02914805121bdb21d1d39d61146b53049f687b2d53edcf5e",
+      "pack.mcmeta": "f8ed836f3f8941e232a19e73e091b7e23ce699a669d971320a4000037bae8b15"
+    },
+    "26.1.2": {
+      "META-INF/neoforge.mods.toml": "f3b49b3c0e32cc5921107b73b01ab2d796d4c9f6f7c2947dd38b1753c1f767e3",
+      "assets/justenoughthreads/lang/en_us.json": "a8aeb14479ad21d0126b0fe06f1e577558a44796d00c0b688fa3b9b2d220b813",
+      "assets/justenoughthreads/lang/zh_cn.json": "46989c6f6bdc6772ea4471c0ea4bc22d77567d6ee6077cdbc23c650142c388d7",
+      "justenoughthreads.mixins.json": "9a887b583376408b94976232ec7a8a2d8999c21c2175c28581465578f7f5e150"
+    }
+  }
+}

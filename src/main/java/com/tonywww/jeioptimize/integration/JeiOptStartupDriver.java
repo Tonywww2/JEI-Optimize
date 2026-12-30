@@ -1,12 +1,12 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.index.TooltipFilterBuild;
 import com.tonywww.jeioptimize.index.TooltipSearchShadow;
 import com.tonywww.jeioptimize.instrumentation.JeiMemoryDiagnostics;
-import com.tonywww.jeioptimize.instrumentation.JeiOptDiagnostics;
+import com.tonywww.jeioptimize.instrumentation.JeiOptStartupDiagnostics;
 import com.tonywww.jeioptimize.instrumentation.JeiPluginCallContext;
 import com.tonywww.jeioptimize.recipe.BrewingRecipeIndex;
 import com.tonywww.jeioptimize.recipe.JeiRecipeGenerationLimiter;
@@ -16,46 +16,99 @@ import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
+import com.tonywww.jeioptimize.runtime.ResourceRevision;
+import net.minecraft.client.Minecraft;
 
-/** Coordinates generation cleanup and runtime-finalization diagnostics around JEI startup. */
+/** Owns the JEI startup sequence, cancellation and cleanup for the current generation. */
 public final class JeiOptStartupDriver {
     private JeiOptStartupDriver() {
     }
 
+    /** Returns true if the caller should skip the original invocation. The worker reenters start once. */
+    public static boolean startAsyncIfSupported(Runnable start) {
+        if (JeiOptExecutors.isJeiStartThread()) {
+            JeiOptExecutors.checkJeiStartActive();
+            return false;
+        }
+        if (!JeiOptFeatureFlags.enabled()) {
+            return false;
+        }
+        long generation = JeiOptRuntimeState.beginStart();
+        if (!JeiOptRuntimeState.isCurrent(generation)) {
+            return true;
+        }
+        onJeiStarting();
+        if (!JeiOptRuntimeState.isCurrent(generation)) {
+            return true;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        if (!JeiOptFeatureFlags.asyncStartup() || !minecraft.isSameThread()) {
+            return false;
+        }
+        JeiOptFilterBootstrap.begin(generation);
+        if (!JeiOptRuntimeState.isCurrent(generation)) {
+            return true;
+        }
+        JeiOptStartupProgressState.begin(generation);
+        ModInfo.LOGGER.info("JEI Optimize: running JEI startup on a background thread; the render thread stays "
+            + "responsive and JEI overlays appear when startup finishes.");
+        JeiOptExecutors.runJeiStartAsync(generation, () -> {
+            try {
+                start.run();
+                JeiOptStartupProgressState.markRuntimeComplete(generation);
+            } catch (Throwable failure) {
+                JeiOptStartupDiagnostics.cancelTiming(generation);
+                boolean cancelled = JeiOptExecutors.isJeiStartCancellation(failure)
+                    || !JeiOptRuntimeState.isCurrent(generation);
+                JeiMemoryDiagnostics.finish(generation, cancelled ? "cancelled" : "failed");
+                JeiOptStartupProgressState.cancel(generation);
+                if (cancelled) {
+                    ModInfo.LOGGER.info("JEI Optimize stopped a cancelled JEI startup before runtime publication.");
+                } else {
+                    ModInfo.LOGGER.error("JEI failed to start on the background thread", failure);
+                }
+                minecraft.execute(() -> {
+                    if (JeiOptRuntimeState.isCurrent(generation)) {
+                        onJeiStopping();
+                        if (!cancelled) {
+                            throw new RuntimeException("JEI failed to start", failure);
+                        }
+                    }
+                });
+            }
+        });
+        return true;
+    }
+
     public static void onJeiStarting() {
-        clearRuntimeWork();
-        JeiOptExecutors.configureWorkerThreads(JeiOptFeatureFlags.workerThreads());
-        JeiMemoryDiagnostics.begin(JeiOptRuntimeState.currentGeneration());
+        long generation = JeiOptRuntimeState.currentGeneration();
+        clearRuntimeWork(generation);
+        if (JeiOptRuntimeState.isCurrent(generation)) {
+            JeiOptExecutors.configureWorkerThreads(JeiOptFeatureFlags.workerThreads());
+            JeiOptStartupDiagnostics.starting(generation);
+        }
+    }
+
+    public static void onJeiStarted() {
+        JeiMemoryDiagnostics.finish(JeiOptExecutors.currentJeiStartGeneration(), "started");
     }
 
     public static void onRuntimeAvailable() {
-        if (!JeiOptFeatureFlags.enabled()) {
-            return;
-        }
-        try {
-            JeiOptDiagnostics.reportRegistrationCounts();
-            int workerThreads = JeiOptFeatureFlags.workerThreads();
-            JeiOptimize.LOGGER.info(
-                "JEI Optimize worker configuration: {} threads, recipe warmup threshold {}, budgetedIngredientFilter={}",
-                workerThreads,
-                JeiOptFeatureFlags.parallelThreshold(),
-                JeiOptFeatureFlags.budgetedIngredientFilter()
-            );
-        } catch (RuntimeException | LinkageError e) {
-            JeiOptimize.LOGGER.warn("JEI Optimize runtime finalization failed; JEI baseline remains active", e);
-        }
+        JeiOptStartupDiagnostics.onRuntimeAvailable();
     }
 
     public static void onResourceReload() {
-        JeiOptFilterBootstrap.resourcesChanged();
-        clearResourceCaches();
+        ResourceRevision.advance();
+        Cleanup cleanup = new Cleanup(JeiOptRuntimeState.currentGeneration());
+        clearResourceCaches(cleanup);
+        cleanup.report();
     }
 
-    private static void clearResourceCaches() {
-        JeiOptCacheScope.clear();
-        CelestialForgeReinforceCache.clear();
-        ProductiveTreesStripperToolCache.clear();
-        SfmFallingAnvilCache.clear();
+    private static void clearResourceCaches(Cleanup cleanup) {
+        cleanup.run(JeiOptCacheScope::clear);
+        cleanup.run(CelestialForgeReinforceCache::clear);
+        cleanup.run(ProductiveTreesStripperToolCache::clear);
+        cleanup.run(SfmFallingAnvilCache::clear);
     }
 
     public static void onRuntimeUnavailable() {
@@ -63,39 +116,70 @@ public final class JeiOptStartupDriver {
     }
 
     public static void onJeiStopping() {
-        JeiMemoryDiagnostics.finish("stopped");
         long generation = JeiOptRuntimeState.currentGeneration();
         boolean cancelledStartup = JeiOptExecutors.cancelJeiStart();
-        try {
-            JeiOptStartupProgressState.cancel(generation);
-            JeiOptRuntimeState.invalidate();
-            clearRuntimeWork();
-            if (cancelledStartup) {
-                JeiOptimize.LOGGER.info(
-                    "JEI Optimize cancelled the in-progress JEI startup because the client disconnected or its world stopped."
-                );
-            }
-        } catch (RuntimeException | LinkageError e) {
-            JeiOptimize.LOGGER.warn("JEI Optimize failed to tear down runtime state", e);
+        Cleanup cleanup = new Cleanup(generation);
+        cleanup.run(() -> JeiMemoryDiagnostics.finish(generation, "stopped"));
+        cleanup.run(() -> JeiOptStartupProgressState.cancel(generation));
+        if (JeiOptRuntimeState.isCurrent(generation)) {
+            clearRuntimeWork(JeiOptRuntimeState.invalidateAndGetGeneration());
+        }
+        cleanup.report();
+        if (cancelledStartup) {
+            ModInfo.LOGGER.info(
+                "JEI Optimize cancelled the in-progress JEI startup because the client disconnected or its world stopped.");
         }
     }
 
-    private static void clearRuntimeWork() {
-        AsyncIngredientFilterBuilder.cancelInFlight();
-        TooltipFilterBuild.cancelAll();
-        TooltipSearchShadow.cancelAll();
-        JeiRecipeGenerationLimiter.clearAll();
-        BrewingRecipeIndex.clear();
-        JeiPluginCallContext.clearCounts();
-        clearResourceCaches();
-        CelestialForgeReinforceInputPool.clear();
-        EmbersDawnstoneAnvilCompactor.clear();
-        IronFurnacesGeneratorCompactor.clear();
-        IronsSpellsRecipeCompactor.clear();
-        SfmFallingAnvilRepresentativeLimiter.clear();
-        UltimateCarWorkshopCompactor.clear();
-        JeiOptFilterBootstrap.clear();
-        JeiOptClientTickQueue.clear();
-        JeiOptExecutors.shutdownWorkerExecutor();
+    private static void clearRuntimeWork(long generation) {
+        Cleanup cleanup = new Cleanup(generation);
+        cleanup.run(AsyncIngredientFilterBuilder::cancelInFlight);
+        cleanup.run(TooltipFilterBuild::cancelAll);
+        cleanup.run(TooltipSearchShadow::cancelAll);
+        cleanup.run(JeiRecipeGenerationLimiter::clearAll);
+        cleanup.run(BrewingRecipeIndex::clear);
+        cleanup.run(JeiPluginCallContext::clearCounts);
+        clearResourceCaches(cleanup);
+        cleanup.run(CelestialForgeReinforceInputPool::clear);
+        cleanup.run(EmbersDawnstoneAnvilCompactor::clear);
+        cleanup.run(IronFurnacesGeneratorCompactor::clear);
+        cleanup.run(IronsSpellsRecipeCompactor::clear);
+        cleanup.run(SfmFallingAnvilRepresentativeLimiter::clear);
+        cleanup.run(UltimateCarWorkshopCompactor::clear);
+        cleanup.run(JeiOptFilterBootstrap::clear);
+        cleanup.run(JeiOptClientTickQueue::clear);
+        cleanup.run(JeiOptExecutors::shutdownWorkerExecutor);
+        cleanup.report();
+    }
+
+    /** Cancellation handlers can reenter startup. Never tear down a replacement generation. */
+    private static final class Cleanup {
+        private final long generation;
+        private Throwable failure;
+
+        private Cleanup(long generation) {
+            this.generation = generation;
+        }
+
+        private void run(Runnable action) {
+            if (!JeiOptRuntimeState.isCurrent(generation)) {
+                return;
+            }
+            try {
+                action.run();
+            } catch (RuntimeException | LinkageError error) {
+                if (failure == null) {
+                    failure = error;
+                } else if (failure != error) {
+                    failure.addSuppressed(error);
+                }
+            }
+        }
+
+        private void report() {
+            if (failure != null) {
+                ModInfo.LOGGER.warn("JEI Optimize cleanup encountered errors in generation {}", generation, failure);
+            }
+        }
     }
 }

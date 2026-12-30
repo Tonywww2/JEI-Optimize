@@ -1,8 +1,8 @@
 package com.tonywww.jeioptimize.mixin;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiMainThreadPluginPolicy;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.instrumentation.JeiOptDiagnostics;
 import com.tonywww.jeioptimize.instrumentation.JeiPluginCallContext;
 import com.tonywww.jeioptimize.integration.SfmFallingAnvilCache;
@@ -87,13 +87,13 @@ public abstract class PluginCallerMixin {
         try {
             if (JeiOptExecutors.isJeiStartThread()) {
                 if (isAliPlugin && REGISTERING_RECIPES.equals(title)) {
-                    com.tonywww.jeioptimize.JeiOptimize.LOGGER.info(
+                    ModInfo.LOGGER.info(
                         "JEI Optimize waiting for queued ALI client work before recipe registration");
                     JeiOptClientTickQueue.awaitNextClientTick();
                 }
                 if (requiresMainThread) {
                     JeiOptExecutors.runOnMainThreadAndWait(() -> {
-                        JeiOptimize.LOGGER.debug(
+                        ModInfo.LOGGER.debug(
                             "JEI Optimize running plugin {} phase '{}' on the client thread",
                             pluginUid != null ? pluginUid : pluginClass,
                             title

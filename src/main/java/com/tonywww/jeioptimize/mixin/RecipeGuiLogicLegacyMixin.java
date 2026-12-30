@@ -1,8 +1,8 @@
 package com.tonywww.jeioptimize.mixin;
 
 //? if forge {
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.integration.LegacyLazyRecipeLayoutList;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.common.config.RecipeSorterStage;
@@ -58,7 +58,7 @@ public abstract class RecipeGuiLogicLegacyMixin {
         if (recipes.size() <= JeiOptFeatureFlags.lazyRecipeLayoutThreshold()) {
             return;
         }
-        JeiOptimize.LOGGER.debug(
+        ModInfo.LOGGER.debug(
             "JEI Optimize uses lazy layouts for {} recipes in {}",
             recipes.size(),
             selectedRecipes.getRecipeCategory().getRecipeType().getUid()

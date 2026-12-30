@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.instrumentation;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
 import jdk.jfr.Event;
@@ -47,7 +47,7 @@ public final class JeiOptBenchmark {
         if (!ENABLED) {
             return;
         }
-        JeiOptimize.LOGGER.info("JET benchmark constructor visibility deferred: skipped={}, ingredients={}",
+        ModInfo.LOGGER.info("JET benchmark constructor visibility deferred: skipped={}, ingredients={}",
             deferredVisibility, infos.size());
         deferredVisibility = 0;
         if (Boolean.getBoolean("jet.benchmark.reloadDuringIndex")) {
@@ -97,7 +97,7 @@ public final class JeiOptBenchmark {
         if (!opened && minecraft.screen == null) {
             minecraft.setScreen(new InventoryScreen(minecraft.player));
             opened = true;
-            JeiOptimize.LOGGER.info("JET benchmark inventory opened: generation={}, startupBlocked={}",
+            ModInfo.LOGGER.info("JET benchmark inventory opened: generation={}, startupBlocked={}",
                 JeiOptRuntimeState.currentGeneration(), JeiOptStartupProgressState.blocksJeiInput());
         }
         if (runtime == null || JeiOptStartupProgressState.blocksJeiInput()) {
@@ -121,7 +121,7 @@ public final class JeiOptBenchmark {
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException("Could not verify saved bookmark overlay", failure);
             }
-            JeiOptimize.LOGGER.info("JET benchmark saved bookmark overlay verified after publication");
+            ModInfo.LOGGER.info("JET benchmark saved bookmark overlay verified after publication");
         }
         var filter = runtime.getIngredientFilter();
         if (previousFilter == null) {
@@ -149,7 +149,7 @@ public final class JeiOptBenchmark {
         filter.setFilterText(previousFilter);
         done = true;
         mark("complete", System.nanoTime() - worldStarted);
-        JeiOptimize.LOGGER.info("JET benchmark complete: queries={}, generation={}", queryCursor, JeiOptRuntimeState.currentGeneration());
+        ModInfo.LOGGER.info("JET benchmark complete: queries={}, generation={}", queryCursor, JeiOptRuntimeState.currentGeneration());
         if (Boolean.getBoolean("jet.benchmark.autoExit")) {
             minecraft.stop();
         }
@@ -178,7 +178,7 @@ public final class JeiOptBenchmark {
         }
         sidebarStarted = System.nanoTime();
         mark("sidebar-drawn", sidebarStarted - worldStarted);
-        JeiOptimize.LOGGER.info("JET benchmark sidebar drawn: worldToSidebarMs={}", (sidebarStarted - worldStarted) / 1_000_000L);
+        ModInfo.LOGGER.info("JET benchmark sidebar drawn: worldToSidebarMs={}", (sidebarStarted - worldStarted) / 1_000_000L);
     }
 
     private static void mark(String kind, long nanos) {

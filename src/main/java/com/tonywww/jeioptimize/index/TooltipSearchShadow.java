@@ -1,9 +1,9 @@
 package com.tonywww.jeioptimize.index;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
-import com.tonywww.jeioptimize.runtime.JeiOptCompatibilityState;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
+import com.tonywww.jeioptimize.runtime.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.runtime.TooltipCaptureContext;
@@ -64,7 +64,7 @@ public final class TooltipSearchShadow {
             return null;
         }
         if (parser == null || JeiOptCompatibilityState.tooltipPrefix() == 0 || count > MAX_ELEMENTS) {
-            JeiOptimize.LOGGER.info("JEI tooltip shadow skipped: unsupported ABI or ingredient limit ({})", count);
+            ModInfo.LOGGER.info("JEI tooltip shadow skipped: unsupported ABI or ingredient limit ({})", count);
             return null;
         }
         JeiOptExecutors.configureWorkerThreads(JeiOptFeatureFlags.workerThreads());
@@ -153,7 +153,7 @@ public final class TooltipSearchShadow {
     public void add(
         IElementSearch search,
         IListElementInfo<?> info,
-        AsyncIngredientFilterBuilder.ElementAppender appender
+        ElementAppender appender
     ) {
         if (disabled) {
             appender.add(search, info);
@@ -274,7 +274,7 @@ public final class TooltipSearchShadow {
             if (compared < result.tokens().size()) {
                 return false;
             }
-            JeiOptimize.LOGGER.info(
+            ModInfo.LOGGER.info(
                 "JEI tooltip shadow passed: generation={}, captured={}, empty={}, strings={}, queries={}, clientAddMs={}, mergeQueryMs={}; native search retained",
                 generation, captured, empty, result.stringCount(), compared,
                 captureNanos / 1_000_000L, result.workerNanos() / 1_000_000L
@@ -296,7 +296,7 @@ public final class TooltipSearchShadow {
     }
 
     private void disable(String reason, Throwable failure) {
-        JeiOptimize.LOGGER.warn("JEI tooltip shadow stopped: {}; native search retained", reason, failure);
+        ModInfo.LOGGER.warn("JEI tooltip shadow stopped: {}; native search retained", reason, failure);
         cancel();
     }
 

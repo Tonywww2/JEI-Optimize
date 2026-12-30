@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.mixin;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import mezz.jei.api.recipe.vanilla.IVanillaRecipeFactory;
 import mezz.jei.api.runtime.IIngredientManager;
 import org.spongepowered.asm.mixin.Mixin;
@@ -53,7 +53,7 @@ public abstract class AnvilRecipeMakerTimingMixin {
         }
         long elapsedMs = (System.nanoTime() - jeiopt$anvilStartNanos) / 1_000_000L;
         List<Object> result = callbackInfo.getReturnValue();
-        JeiOptimize.LOGGER.info(
+        ModInfo.LOGGER.info(
             "JEI Optimize anvil recipe generation: {} recipes in {} ms",
             result == null ? -1 : result.size(),
             elapsedMs

@@ -1,8 +1,8 @@
 package com.tonywww.jeioptimize.integration;
 
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
-import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
+import com.tonywww.jeioptimize.runtime.ResourceRevision;
 import net.minecraft.world.item.crafting.Ingredient;
 
 import java.util.function.Supplier;
@@ -15,7 +15,7 @@ public final class ProductiveTreesStripperToolCache {
 
     public static Ingredient get(Object tag, Supplier<Ingredient> factory) {
         long generation = JeiOptExecutors.currentJeiStartGeneration();
-        long revision = JeiOptFilterBootstrap.resourceRevision();
+        long revision = ResourceRevision.current();
         Entry cached = entry;
         if (cached != null && cached.generation == generation && cached.revision == revision && cached.tag.equals(tag)) {
             return cached.ingredient;
@@ -23,7 +23,7 @@ public final class ProductiveTreesStripperToolCache {
         Ingredient ingredient = factory.get();
         synchronized (ProductiveTreesStripperToolCache.class) {
             if (ingredient != null && tag != null && JeiOptRuntimeState.isCurrent(generation)
-                && JeiOptFilterBootstrap.resourceRevision() == revision) {
+                && ResourceRevision.current() == revision) {
                 entry = new Entry(generation, revision, tag, ingredient);
             }
         }

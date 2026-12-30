@@ -2,8 +2,8 @@ package com.tonywww.jeioptimize.integration;
 
 import com.tonywww.jeioptimize.recipe.JeiIngredientUid;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -134,7 +134,7 @@ public final class TinkersCastingRecipeCompactor {
                     ));
                 }
             }
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize compacted Tinkers casting recipes from {} to {} pages",
                 recipes.size(),
                 compacted.size()
@@ -142,7 +142,7 @@ public final class TinkersCastingRecipeCompactor {
             return List.copyOf(compacted);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             if (WARNING_LOGGED.compareAndSet(false, true)) {
-                JeiOptimize.LOGGER.warn(
+                ModInfo.LOGGER.warn(
                     "Could not compact Tinkers casting recipes; keeping the original recipes",
                     error
                 );

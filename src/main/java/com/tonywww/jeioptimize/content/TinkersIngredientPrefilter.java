@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.content;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
@@ -31,14 +31,14 @@ public final class TinkersIngredientPrefilter {
             if (kept == stacks) {
                 return stacks;
             }
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "JEI Optimize prefiltered {} Tinkers item stack variants from JEI's global ingredient list using tags {}",
                 stacks.size() - kept.size(),
                 tags.stream().map(tag -> tag.location().toString()).toList()
             );
             return List.copyOf(kept);
         } catch (RuntimeException | LinkageError e) {
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "JEI Optimize could not apply the Tinkers ingredient prefilter; preserving JEI's original item list",
                 e
             );
@@ -51,7 +51,7 @@ public final class TinkersIngredientPrefilter {
         for (String entry : configuredTagIds(additionalTags)) {
             ResourceLocation id = ResourceLocation.tryParse(entry);
             if (id == null) {
-                JeiOptimize.LOGGER.warn("JEI Optimize ignored invalid Tinkers ingredient filter tag '{}'", entry);
+                ModInfo.LOGGER.warn("JEI Optimize ignored invalid Tinkers ingredient filter tag '{}'", entry);
                 continue;
             }
             tags.add(TagKey.create(Registries.ITEM, id));

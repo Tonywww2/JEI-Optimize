@@ -1,6 +1,5 @@
 package com.tonywww.jeioptimize.mixin;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.index.DeferredNativeSearchStorage;
@@ -9,8 +8,6 @@ import com.tonywww.jeioptimize.index.TooltipSearchShadow;
 import com.tonywww.jeioptimize.instrumentation.JeiOptBenchmark;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
-import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
-import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.common.config.IClientConfig;
@@ -29,7 +26,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Budgeted ingredient indexing for JEI builds that construct the whole index inside
@@ -147,107 +143,11 @@ public abstract class IngredientFilterModernMixin {
             return;
         }
 
-        if (JeiOptFilterBootstrap.canDeferFilter()) {
-            JeiOptFilterBootstrap.scheduleNative(pending, AsyncIngredientFilterBuilder.visibilityRule(ingredientVisibility),
-                elementPrefixParser,
-                () -> jeiopt$invokeCreateElementSearch(clientConfig, elementPrefixParser, pending.ingredients(), pending.ingredientManager()),
-                search -> elementSearch = search, this::rebuildItemFilter,
-                () -> { invalidateCache(); jeiopt$notifyTooltipReady(); });
-            return;
-        }
-
-        if (JeiOptFeatureFlags.budgetedIngredientFilter()) {
-            jeiopt$scheduleBudgetedBuild(pending);
-        }
+        boolean deferred = JeiOptFilterBootstrap.canDeferFilter();
+        JeiOptFilterBootstrap.scheduleNative(pending, AsyncIngredientFilterBuilder.visibilityRule(ingredientVisibility),
+            elementPrefixParser,
+            () -> jeiopt$invokeCreateElementSearch(clientConfig, elementPrefixParser, pending.ingredients(), pending.ingredientManager()),
+            search -> elementSearch = search, this::rebuildItemFilter,
+            deferred ? () -> { invalidateCache(); jeiopt$notifyTooltipReady(); } : this::invalidateCache);
     }
-
-    private void jeiopt$scheduleBudgetedBuild(JeiOptFilterBootstrap.Pending pending) {
-        int total = pending.ingredients().size();
-        int chunkSize = JeiOptFeatureFlags.ingredientFilterChunkSize();
-        int chunkCount = (total + chunkSize - 1) / Math.max(1, chunkSize);
-        long generation = JeiOptRuntimeState.currentGeneration();
-        CompletableFuture<IElementSearch> future = AsyncIngredientFilterBuilder.buildBudgetedAsync(
-            pending.ingredients(),
-            this.ingredientVisibility,
-            pending.emptySearch(),
-            (search, element) -> jeiopt$addElement(search, element, pending.ingredientManager()),
-            chunkSize,
-            generation,
-            this.elementPrefixParser
-        );
-        long startNanos = System.nanoTime();
-        JeiOptimize.LOGGER.info(
-            "JEI Optimize budgeted ingredient filter build scheduled: {} ingredients in {} progress chunks",
-            total,
-            chunkCount
-        );
-        try {
-            JeiOptExecutors.awaitJeiStartTask(future);
-        } catch (RuntimeException | LinkageError e) {
-            if (JeiOptExecutors.isJeiStartCancellation(e)
-                || !JeiOptRuntimeState.isCurrent(generation)) {
-                throw e;
-            }
-        }
-        jeiopt$finalizeAsyncBuild(
-            future,
-            total,
-            chunkCount,
-            startNanos,
-            generation
-        );
-    }
-
-    private boolean jeiopt$finalizeAsyncBuild(
-        CompletableFuture<IElementSearch> future,
-        int total,
-        int chunkCount,
-        long startNanos,
-        long generation
-    ) {
-        if (!JeiOptRuntimeState.isCurrent(generation)) {
-            future.cancel(false);
-            JeiOptimize.LOGGER.debug("JEI Optimize discarded a stale async ingredient filter build");
-            return true;
-        }
-        if (!future.isDone()) {
-            return false;
-        }
-        if (future.isCancelled()) {
-            JeiOptStartupProgressState.fail(
-                generation,
-                new java.util.concurrent.CancellationException("JEI ingredient filter build was cancelled")
-            );
-            return true;
-        }
-
-        try {
-            IElementSearch built = future.join();
-            long publishStartNanos = System.nanoTime();
-            this.elementSearch = built;
-            this.invalidateCache();
-            JeiOptStartupProgressState.markPublished(generation);
-            JeiOptimize.LOGGER.info(
-                "JEI Optimize budgeted ingredient filter build completed: {} ingredients ({} progress chunks, {} distinct uids) in {} ms; sidebar published in {} us",
-                total,
-                chunkCount,
-                built.getAllIngredients().size(),
-                (System.nanoTime() - startNanos) / 1_000_000L,
-                (System.nanoTime() - publishStartNanos) / 1_000L
-            );
-        } catch (RuntimeException | LinkageError e) {
-            JeiOptStartupProgressState.fail(generation, e);
-            throw e;
-        }
-        return true;
-    }
-
-    private static <T> void jeiopt$addElement(
-        IElementSearch search,
-        IListElementInfo<T> info,
-        IIngredientManager ingredientManager
-    ) {
-        search.add(info, ingredientManager);
-    }
-
 }

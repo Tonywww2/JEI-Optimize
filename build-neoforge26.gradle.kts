@@ -150,12 +150,15 @@ val tooltipTests = listOf(
         classpath = files(compileTooltipTests.flatMap { it.destinationDirectory }) +
             sourceSets.main.get().output + sourceSets.main.get().compileClasspath
         mainClass.set("com.tonywww.jeioptimize.$testClass")
+        if (testClass == "TooltipAbiTest") {
+            classpath(rootProject.file("src/test/resources"))
+        }
         javaLauncher.set(javaToolchains.launcherFor {
             languageVersion.set(JavaLanguageVersion.of(tooltipJavaVersion))
         })
         doFirst {
-            val jars = project.findProperty("tooltipTest.jars")?.toString()
-                ?.split(';')?.filter(String::isNotBlank)
+            val jars = (project.findProperty("tooltipTest.jars.$mcVersion") ?: project.findProperty("tooltipTest.jars"))
+                ?.toString()?.split(';')?.filter(String::isNotBlank)
                 ?: listOf(configurations.runtimeClasspath.get().single {
                     it.name == "jei-$mcVersion-neoforge-$jeiRuntimeVersion.jar"
                 }.absolutePath)

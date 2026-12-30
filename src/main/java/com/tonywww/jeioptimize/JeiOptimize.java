@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize;
 
-import com.mojang.logging.LogUtils;
 import com.tonywww.jeioptimize.config.JeiOptConfig;
+import com.tonywww.jeioptimize.core.ModInfo;
 //? if forge {
 import net.minecraftforge.fml.common.Mod;
 //?} else {
@@ -12,8 +12,8 @@ import org.slf4j.Logger;
 
 @Mod(JeiOptimize.MOD_ID)
 public final class JeiOptimize {
-    public static final String MOD_ID = "justenoughthreads";
-    public static final Logger LOGGER = LogUtils.getLogger();
+    public static final String MOD_ID = ModInfo.MOD_ID;
+    public static final Logger LOGGER = ModInfo.LOGGER;
 
     //? if forge {
     public JeiOptimize() {

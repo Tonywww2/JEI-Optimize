@@ -1,5 +1,8 @@
 package com.tonywww.jeioptimize.runtime;
 
+import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
+
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
@@ -7,6 +10,8 @@ import java.util.concurrent.CompletionException;
 public final class TooltipBuildGateTest {
     public static void main(String[] arguments) {
         verifyPublicationProgress();
+        verifyIndependentBuilds();
+        verifyPublicationReentry();
         verifySearchFailurePolicy();
         JeiOptFilterBuildGate gate = new JeiOptFilterBuildGate();
         gate.begin(1);
@@ -63,6 +68,72 @@ public final class TooltipBuildGateTest {
         check(cache.get(0) == null && cache.weight() == 0, "cache teardown");
         verifyInactiveProgress();
         System.out.println("TooltipBuildGateTest passed");
+    }
+
+    private static void verifyIndependentBuilds() {
+        long generation = JeiOptRuntimeState.currentGeneration();
+        JeiOptStartupProgressState.begin(generation);
+        var gate = new JeiOptFilterBuildGate();
+        gate.begin(generation);
+        var first = emptyBuild(generation);
+        var second = emptyBuild(generation);
+        check(!first.isDone() && !second.isDone(), "one filter must not cancel another");
+        check(emptyBuild(generation - 1).isCancelled(), "late request from retired startup is rejected");
+        check(gate.register(generation, first) && gate.register(generation, second), "both builds registered");
+        var all = gate.completion(generation);
+        var firstInstalled = first.thenRun(() -> {});
+        var secondInstalled = second.thenRun(() -> {});
+        JeiOptStartupProgressState.trackPublication(generation, firstInstalled);
+        JeiOptStartupProgressState.trackPublication(generation, secondInstalled);
+        var waiter = JeiOptStartupProgressState.publicationFuture(generation);
+        JeiOptClientTickQueue.drain(1, Long.MAX_VALUE);
+        check(first.isDone() && !second.isDone() && !waiter.isDone() && !all.isDone(),
+            "first installation does not release either barrier");
+        JeiOptClientTickQueue.drain(1, Long.MAX_VALUE);
+        check(all.isDone() && !all.isCompletedExceptionally() && waiter.isDone() && !waiter.isCompletedExceptionally(),
+            "independent builds complete normally");
+        var late = emptyBuild(generation);
+        var lateWait = JeiOptStartupProgressState.publicationFuture(generation);
+        check(!lateWait.isDone(), "later registration opens a fresh barrier");
+        JeiOptStartupProgressState.trackPublication(generation, late);
+        JeiOptClientTickQueue.clear();
+        check(late.isCancelled() && lateWait.isCancelled(), "clearing unfinished work cancels the wait");
+        JeiOptStartupProgressState.cancel(generation);
+
+        JeiOptStartupProgressState.begin(generation);
+        JeiOptStartupProgressState.registerBuild(generation, 2, 125);
+        JeiOptStartupProgressState.markChunkCompleted(generation);
+        JeiOptStartupProgressState.registerBuild(generation, 1, 10);
+        JeiOptStartupProgressState.markReady(generation);
+        var totals = JeiOptStartupProgressState.snapshot();
+        check(totals.completedChunks() == 1 && totals.totalChunks() == 3 && totals.totalIngredients() == 135
+            && totals.stage() == JeiOptStartupProgressState.Stage.INDEXING, "aggregate progress across filters");
+        JeiOptStartupProgressState.cancel(generation);
+    }
+
+    private static CompletableFuture<?> emptyBuild(long generation) {
+        return AsyncIngredientFilterBuilder.buildBudgetedAsync(List.of(),
+            (AsyncIngredientFilterBuilder.HiddenStateUpdater) element -> {}, null, (search, info) -> {},
+            500, generation, null);
+    }
+
+    private static void verifyPublicationReentry() {
+        long revision = ResourceRevision.current();
+        var steps = new java.util.ArrayList<String>();
+        JeiOptFilterBootstrap.installFilter(() -> {}, ResourceRevision::advance,
+            () -> revision != ResourceRevision.current(), () -> steps.add("rebuild"), () -> steps.add("refresh"));
+        check(steps.equals(List.of("rebuild", "refresh")), "reload inside installation rebuilds before refresh");
+        steps.clear();
+        try {
+            JeiOptFilterBootstrap.installFilter(() -> {
+                if (!steps.isEmpty()) {
+                    throw new CancellationException("disconnect");
+                }
+            }, () -> steps.add("installed"), () -> true, () -> steps.add("rebuild"), () -> steps.add("refresh"));
+            throw new AssertionError("stale publication completed");
+        } catch (CancellationException expected) {
+            check(steps.equals(List.of("installed")), "do not touch the old connection after reentrant stop");
+        }
     }
 
     private static void verifySearchFailurePolicy() {

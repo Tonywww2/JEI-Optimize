@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.recipe;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -116,7 +116,7 @@ public final class JeiRecipeGenerationLimiter {
         }
         if (context != null) {
             RepresentativeItemLimiter limiter = context.limiter();
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize {} representative selection kept {} of {} compatible items across {} enchantments",
                 category,
                 limiter.selectedCount(),

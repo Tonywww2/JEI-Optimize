@@ -9,7 +9,6 @@ import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -19,11 +18,8 @@ public abstract class JeiStarterPublishModernMixin {
     @Shadow(remap = false)
     private boolean running;
 
-    @Unique
-    private IJeiRuntime jeiOptimize$pendingRuntime;
-
     @Redirect(
-        method = "start",
+        method = "start()V",
         at = @At(
             value = "INVOKE",
             target = "Lmezz/jei/common/Internal;setRuntime(Lmezz/jei/api/runtime/IJeiRuntime;)V"
@@ -34,12 +30,14 @@ public abstract class JeiStarterPublishModernMixin {
             Internal.setRuntime(runtime);
             return;
         }
-        JeiOptExecutors.checkJeiStartActive();
-        jeiOptimize$pendingRuntime = runtime;
+        JeiOptRuntimePublication.deferInstallation(() -> {
+            Internal.setRuntime(runtime);
+            running = true;
+        });
     }
 
     @Redirect(
-        method = "start",
+        method = "start()V",
         at = @At(
             value = "FIELD",
             target = "Lmezz/jei/library/startup/JeiStarter;running:Z",
@@ -52,17 +50,7 @@ public abstract class JeiStarterPublishModernMixin {
             return;
         }
 
-        JeiOptExecutors.checkJeiStartActive();
-        IJeiRuntime runtime = jeiOptimize$pendingRuntime;
-        if (runtime == null) {
-            JeiOptExecutors.checkJeiStartActive();
-            throw new IllegalStateException("JEI runtime publication was not captured");
-        }
-        jeiOptimize$pendingRuntime = null;
-        JeiOptRuntimePublication.runCallbacksAndPublish(() -> {
-            Internal.setRuntime(runtime);
-            running = true;
-        });
+        JeiOptRuntimePublication.publishDeferredInstallation();
     }
 
 }

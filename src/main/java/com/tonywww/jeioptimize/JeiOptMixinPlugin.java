@@ -1,5 +1,8 @@
 package com.tonywww.jeioptimize;
 
+import com.tonywww.jeioptimize.core.ModInfo;
+import com.tonywww.jeioptimize.runtime.JeiOptCompatibilityState.Publication;
+import com.tonywww.jeioptimize.runtime.JeiOptCompatibilityState.Startup;
 import com.tonywww.jeioptimize.runtime.JeiOptCompatibilityState;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -36,7 +39,7 @@ import static com.tonywww.jeioptimize.MixinRequirements.*;
  * applied. Everything not listed here is left to Mixin's own (now non-fatal) target resolution.
  */
 public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
-    private static final Logger LOGGER = LogManager.getLogger(JeiOptimize.MOD_ID);
+    private static final Logger LOGGER = LogManager.getLogger(ModInfo.MOD_ID);
 
     private static final String LEGACY_FILTER_MIXIN = MIXIN_PACKAGE + "IngredientFilterMixin";
     private static final Set<String> SEARCH_WRITERS = Set.of(
@@ -49,6 +52,7 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
 
     private final Map<String, ClassNode> targetCache = new HashMap<>();
     private final Map<AtomicFeature, Boolean> atomicFeatureCompatibility = new HashMap<>();
+    private Startup startup;
     private Boolean sophisticatedShulkerCompatibility;
     private boolean loggedMissingGuiRenderGuard;
 
@@ -65,8 +69,6 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         FORGE_GRINDSTONE_BATCH_MIXIN,
         MENU_COMBINER_GUARD_MIXIN,
         MENU_GRINDSTONE_GUARD_MIXIN,
-        STARTER_PUBLISH_LEGACY_MIXIN,
-        STARTER_PUBLISH_MODERN_MIXIN,
         MIXIN_PACKAGE + "JeiGuiBackgroundRenderGuardLegacyMixin",
         MIXIN_PACKAGE + "JeiGuiBackgroundRenderGuardModernMixin"
     );
@@ -255,17 +257,15 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         }
         if (CLIENT_TASK_PUMP_GUARD_MIXIN.equals(mixinClassName)) {
             return shouldApplyClientTaskPumpGuard(targetClassName);
-        } else if (STARTER_MIXIN.equals(mixinClassName)) {
-            updateAsyncStartupCompatibility();
-        } else if (PLUGIN_CALLER_MIXIN.equals(mixinClassName)) {
-            boolean compatible = hasPluginCallbackRoutingContract(readTarget(targetClassName));
-            JeiOptCompatibilityState.setAsyncStartupSupported(compatible);
-            if (!compatible) {
-                LOGGER.warn(
-                    "JEI Optimize disabled asynchronous startup because PluginCaller no longer has the verified callback ABI."
-                );
-            }
-            return compatible;
+        }
+        // The lifecycle and the plugin wrapper also serve synchronous JEI. Only the complete
+        // contract enables background execution, callback redirection and one publication hook.
+        switch (mixinClassName) {
+            case STARTER_MIXIN: return startupContract().lifecycle();
+            case PLUGIN_CALLER_MIXIN: return startupContract().callbackRouting();
+            case STARTER_RUNTIME_CALLBACKS_MIXIN: return startupContract().supported();
+            case STARTER_PUBLISH_LEGACY_MIXIN: return startupContract().publication() == Publication.LEGACY;
+            case STARTER_PUBLISH_MODERN_MIXIN: return startupContract().publication() == Publication.MODERN;
         }
         if (isGrindstoneRepresentativeMixin(mixinClassName)) {
             return shouldApplyGrindstoneRepresentativeMixin(targetClassName, mixinClassName);
@@ -287,24 +287,6 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             );
             return false;
         }
-        if (STARTER_PUBLISH_LEGACY_MIXIN.equals(mixinClassName)) {
-            ClassNode target = readTarget(targetClassName);
-            if (target == null) {
-                LOGGER.warn(
-                    "JEI Optimize could not read {}, so its async runtime publication stays off.",
-                    targetClassName);
-                return false;
-            }
-            boolean hasRunningField = Requirement.field("", "running", "Z").isPresentIn(target);
-            if (!hasRunningField) {
-                return true;
-            }
-            LOGGER.debug(
-                "JEI Optimize skipped {}: this JEI build uses the running-field publication variant.",
-                mixinClassName);
-            return false;
-        }
-
         if (MEKANISM_RECIPE_REGISTRY_MIXIN.equals(mixinClassName)) {
             //? if forge {
             if (readTarget(MEKANISM_LEGACY_JEI_HELPER_CLASS) == null) {
@@ -726,28 +708,20 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         return false;
     }
 
-    private void updateAsyncStartupCompatibility() {
-        ClassNode pluginCaller = readTarget("mezz.jei.library.load.PluginCaller");
-        boolean compatible = hasPluginCallbackRoutingContract(pluginCaller);
-        JeiOptCompatibilityState.setAsyncStartupSupported(compatible);
-        if (!compatible) {
-            LOGGER.warn(
-                "JEI Optimize disabled asynchronous startup because plugin callbacks cannot be routed safely to the client thread."
-            );
+    private Startup startupContract() {
+        if (startup == null) {
+            startup = StartupMixinContracts.inspect(readTarget(StartupMixinContracts.STARTER),
+                readTarget(StartupMixinContracts.CALLER));
+            JeiOptCompatibilityState.setStartupContract(startup);
+            if (!startup.supported()) {
+                LOGGER.warn("JEI Optimize retained synchronous JEI startup because the startup ABI is incomplete: {}", startup);
+            }
         }
+        return startup;
     }
 
     static boolean hasPluginCallbackRoutingContract(ClassNode pluginCaller) {
-        if (pluginCaller == null) { return false; }
-        for (MethodNode method : pluginCaller.methods) {
-            if (method.name.equals("callOnPlugins") && method.desc.equals(PLUGIN_CALLBACK_DESCRIPTOR)) {
-                // The callback argument is wrapped at HEAD; another mod may redirect its uses.
-                return (method.access & Opcodes.ACC_STATIC) != 0
-                    && (method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0
-                    && method.instructions.size() > 0;
-            }
-        }
-        return false;
+        return StartupMixinContracts.canRouteCallbacks(pluginCaller);
     }
 
     static boolean hasPluginTimerEndContract(ClassNode pluginCaller) {
@@ -1132,6 +1106,11 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (STARTER_MIXIN.equals(mixinClassName) && startup != null && startup.supported()
+            && !StartupMixinContracts.hasAppliedHooks(targetClass, startup.publication())) {
+            JeiOptCompatibilityState.setAsyncStartupSupported(false);
+            LOGGER.warn("JEI Optimize retained synchronous JEI startup because required startup hooks did not apply.");
+        }
         if (PLUGIN_CALLER_MIXIN.equals(mixinClassName)) {
             // A different mixin may have redirected the timer call since shouldApplyMixin.
             JeiOptCompatibilityState.setPluginTimerEndSupported(hasPluginTimerEndContract(targetClass));

@@ -2,11 +2,11 @@ package com.tonywww.jeioptimize.integration;
 
 import com.tonywww.jeioptimize.recipe.RecipeIngredientAccess;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.recipe.ItemStackRepresentativeSelector;
 import com.tonywww.jeioptimize.recipe.RepresentativeItemLimiter;
-import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
+import com.tonywww.jeioptimize.runtime.ResourceRevision;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -144,7 +144,7 @@ public final class CelestialForgeReinforceInputPool {
 
     private static void resetIfStale(Map<?, ?> candidates) {
         long currentGeneration = JeiOptRuntimeState.currentGeneration();
-        long currentRevision = JeiOptFilterBootstrap.resourceRevision();
+        long currentRevision = ResourceRevision.current();
         if (generation == currentGeneration && resourceRevision == currentRevision
             && sourceMap == candidates && sourceSize == candidates.size()) {
             return;
@@ -178,7 +178,7 @@ public final class CelestialForgeReinforceInputPool {
             }
             failureLogged = true;
         }
-        JeiOptimize.LOGGER.warn(
+        ModInfo.LOGGER.warn(
             "Could not build the shared Celestial Forge reinforce input pool; keeping the original recipe behavior",
             error
         );

@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.instrumentation;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,7 +45,7 @@ public final class JeiOptStallWatchdog {
         synchronized (LOCK) {
             active = watch;
             if (sampler == null) {
-                sampler = new Thread(JeiOptStallWatchdog::sampleLoop, JeiOptimize.MOD_ID + "-stall-watchdog");
+                sampler = new Thread(JeiOptStallWatchdog::sampleLoop, ModInfo.MOD_ID + "-stall-watchdog");
                 sampler.setDaemon(true);
                 sampler.start();
             }
@@ -107,7 +107,7 @@ public final class JeiOptStallWatchdog {
                 Thread.currentThread().interrupt();
                 return;
             } catch (RuntimeException | LinkageError e) {
-                JeiOptimize.LOGGER.debug("JEI Optimize stall watchdog sample failed", e);
+                ModInfo.LOGGER.debug("JEI Optimize stall watchdog sample failed", e);
             }
         }
     }
@@ -163,23 +163,23 @@ public final class JeiOptStallWatchdog {
 
     private static void logReport(Report report) {
         if (report.live()) {
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "JEI Optimize stall watchdog: '{}' is still running after {}. Current thread stack:",
                 report.label(),
                 formatElapsed(report.elapsedNanos()));
             for (String frame : report.liveFrames()) {
-                JeiOptimize.LOGGER.warn("    {}", frame);
+                ModInfo.LOGGER.warn("    {}", frame);
             }
             return;
         }
 
-        JeiOptimize.LOGGER.warn(
+        ModInfo.LOGGER.warn(
             "JEI Optimize stall watchdog: '{}' took {}. Sampled {} stack(s); that thread was most often in:",
             report.label(),
             formatElapsed(report.elapsedNanos()),
             report.samples());
         for (String frame : report.topFrames()) {
-            JeiOptimize.LOGGER.warn("    {}", frame);
+            ModInfo.LOGGER.warn("    {}", frame);
         }
     }
 

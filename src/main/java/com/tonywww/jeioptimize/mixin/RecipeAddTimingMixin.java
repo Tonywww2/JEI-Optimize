@@ -2,8 +2,8 @@ package com.tonywww.jeioptimize.mixin;
 
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -33,7 +33,7 @@ public abstract class RecipeAddTimingMixin {
         String recipeUid = recipeType == null ? "null" : recipeType.getUid().toString();
         int recipeCount = recipes == null ? 0 : recipes.size();
         long start = System.nanoTime();
-        timer.set(() -> JeiOptimize.LOGGER.info(
+        timer.set(() -> ModInfo.LOGGER.info(
             "JEI Optimize addRecipes index: {} size={} in {} ms",
             recipeUid,
             recipeCount,

@@ -1,6 +1,7 @@
 package com.tonywww.jeioptimize.mixin.compat;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.integration.GtceuRecipeRegistrationBatcher;
 import mezz.jei.api.registration.IRecipeRegistration;
 import org.apache.logging.log4j.LogManager;
@@ -17,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 @Pseudo
 @Mixin(targets = "com.gregtechceu.gtceu.integration.jei.recipe.GTRecipeJEICategory", remap = false)
 public abstract class GtceuRecipeRegistrationMixin {
-    private static final Logger LOGGER = LogManager.getLogger(JeiOptimize.MOD_ID);
+    private static final Logger LOGGER = LogManager.getLogger(ModInfo.MOD_ID);
 
     @Redirect(
         method = "registerRecipes(Lmezz/jei/api/registration/IRecipeRegistration;)V",
@@ -28,7 +29,9 @@ public abstract class GtceuRecipeRegistrationMixin {
         require = 1
     )
     private static <T> List<T> jeiOptimize$deferLargeRecipeCopy(Collection<? extends T> recipes) {
-        return GtceuRecipeRegistrationBatcher.prepare(recipes);
+        return JeiOptFeatureFlags.batchGtceuRecipeRegistration()
+            ? GtceuRecipeRegistrationBatcher.prepare(recipes)
+            : List.copyOf(recipes);
     }
 
     @Redirect(

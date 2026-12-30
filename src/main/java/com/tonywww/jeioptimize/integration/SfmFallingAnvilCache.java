@@ -1,9 +1,9 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
-import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
+import com.tonywww.jeioptimize.runtime.ResourceRevision;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.recipe.RecipeIngredientRole;
@@ -29,7 +29,7 @@ public final class SfmFallingAnvilCache {
         CAPTURE.remove();
         if (enabled && !hasCurrentLayout()) {
             CAPTURE.set(new Capture(JeiOptExecutors.currentJeiStartGeneration(),
-                JeiOptFilterBootstrap.resourceRevision(), new ArrayList<>(4)));
+                ResourceRevision.current(), new ArrayList<>(4)));
         }
     }
 
@@ -49,7 +49,7 @@ public final class SfmFallingAnvilCache {
         CAPTURE.remove();
         if (capture == null || capture.lists().size() != 4
             || !JeiOptRuntimeState.isCurrent(capture.generation())
-            || capture.revision() != JeiOptFilterBootstrap.resourceRevision()
+            || capture.revision() != ResourceRevision.current()
             || capture.lists().get(2).size() != capture.lists().get(3).size()) {
             return;
         }
@@ -60,7 +60,7 @@ public final class SfmFallingAnvilCache {
             capture.lists().get(2),
             capture.lists().get(3)
         );
-        JeiOptimize.LOGGER.debug(
+        ModInfo.LOGGER.debug(
             "JEI Optimize cached SFM Falling Anvil display lists: {} enchanted inputs and {} book outputs",
             capture.lists().get(2).size(),
             capture.lists().get(3).size()

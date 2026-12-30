@@ -1,8 +1,8 @@
 package com.tonywww.jeioptimize.mixin;
 
-import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
-import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.instrumentation.JeiOptBenchmark;
+import com.tonywww.jeioptimize.instrumentation.JeiOptStartupDiagnostics;
+import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -17,14 +17,14 @@ public abstract class ClientTickHookMixin {
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void jeiOptimize$startTickTiming(CallbackInfo callbackInfo) {
-        jeiOptimize$tickStarted = JeiOptBenchmark.ENABLED || JeiOptFilterBootstrap.isTimingStartup()
+        jeiOptimize$tickStarted = JeiOptBenchmark.ENABLED || JeiOptStartupDiagnostics.isTimingStartup()
             ? System.nanoTime() : 0L;
     }
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void jeiOptimize$drainClientTickQueue(CallbackInfo callbackInfo) {
         JeiOptClientTickQueue.drainForCurrentTick();
-        JeiOptFilterBootstrap.clientTickFinished(jeiOptimize$tickStarted);
+        JeiOptStartupDiagnostics.clientTickFinished(jeiOptimize$tickStarted);
         JeiOptBenchmark.tick(jeiOptimize$tickStarted);
     }
 

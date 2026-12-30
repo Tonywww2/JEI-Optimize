@@ -211,15 +211,17 @@ val tooltipTests = listOf(
         classpath = files(compileTooltipTests.flatMap { it.destinationDirectory }) +
             sourceSets.main.get().output + sourceSets.main.get().compileClasspath
         mainClass.set("com.tonywww.jeioptimize.$testClass")
+        if (testClass == "TooltipAbiTest") {
+            classpath(rootProject.file("src/test/resources"))
+        }
         if (testClass == "integration.TooltipMineColoniesAttributesTest" && loader == ModPlatform.FORGE) {
             args("--native-attributes")
         }
         javaLauncher.set(javaToolchains.launcherFor {
             languageVersion.set(JavaLanguageVersion.of(tooltipJavaVersion))
         })
-        findProperty("tooltipTest.jars")?.toString()?.let { jars ->
-            args(jars.split(';').filter(String::isNotBlank))
-        }
+        val jars = findProperty("tooltipTest.jars.$mcVersion") ?: findProperty("tooltipTest.jars")
+        jars?.toString()?.let { args(it.split(';').filter(String::isNotBlank)) }
     }
 }
 tasks.register("tooltipTest") {

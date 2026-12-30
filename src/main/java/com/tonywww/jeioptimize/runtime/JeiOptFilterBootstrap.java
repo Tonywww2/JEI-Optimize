@@ -1,12 +1,13 @@
 package com.tonywww.jeioptimize.runtime;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.index.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.index.DeferredNativeSearchStorage;
 import com.tonywww.jeioptimize.index.DirectSearchStorages;
 import com.tonywww.jeioptimize.index.TooltipFilterBuild;
 import com.tonywww.jeioptimize.index.TooltipSearchAdapter;
+import com.tonywww.jeioptimize.instrumentation.JeiOptStartupDiagnostics;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.gui.ingredients.IListElementInfo;
@@ -22,72 +23,51 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** Coordinates deferred filter publication, resource reloads and startup timing. */
+/** Coordinates client-thread filter publication across startup and resource reloads. */
 public final class JeiOptFilterBootstrap {
     private static final JeiOptFilterBuildGate GATE = new JeiOptFilterBuildGate();
     private static final ThreadLocal<Boolean> GUI_REGISTRATION = new ThreadLocal<>();
-    private static volatile StartupTiming startupTiming;
-    private static final java.util.concurrent.atomic.AtomicLong RESOURCE_REVISION = new java.util.concurrent.atomic.AtomicLong();
 
     private JeiOptFilterBootstrap() {
     }
 
     public static void begin(long generation) {
         GATE.begin(generation);
-        startupTiming = new StartupTiming(generation);
+        if (JeiOptRuntimeState.isCurrent(generation)) {
+            JeiOptStartupDiagnostics.beginTiming(generation);
+        }
     }
 
+    // Compatibility delegates. Timing state belongs to diagnostics.
     public static void cancelTiming(long generation) {
-        StartupTiming timing = startupTiming;
-        if (timing != null && timing.generation == generation) {
-            timing.cancelled = true;
-        }
+        JeiOptStartupDiagnostics.cancelTiming(generation);
     }
 
     public static void runtimePublished() {
-        StartupTiming timing = startupTiming;
-        if (timing != null && JeiOptRuntimeState.isCurrent(timing.generation)) {
-            timing.published = true;
-            JeiOptimize.LOGGER.info(
-                "JEI startup runtime timing: generation={}, runtimePublishedAtEpochMs={}, startupToRuntimePublishedMs={}, sidebarInteractive=notMeasured",
-                timing.generation, System.currentTimeMillis(), (System.nanoTime() - timing.started) / 1_000_000L);
-        }
+        JeiOptStartupDiagnostics.runtimePublished();
     }
 
     public static boolean isTimingStartup() {
-        return startupTiming != null;
+        return JeiOptStartupDiagnostics.isTimingStartup();
     }
 
     public static void clientTickFinished(long tickStarted) {
-        StartupTiming timing = startupTiming;
-        if (timing == null || tickStarted <= 0) {
-            return;
-        }
-        if (timing.cancelled) {
-            startupTiming = null;
-            return;
-        }
-        long elapsed = System.nanoTime() - tickStarted;
-        timing.ticks++;
-        timing.totalTickNanos += elapsed;
-        timing.maxTickNanos = Math.max(timing.maxTickNanos, elapsed);
-        if (timing.published) {
-            JeiOptimize.LOGGER.info(
-                "JEI startup client tick timing: generation={}, fullClientTicks={}, totalClientTickMs={}, maxClientTickMs={}",
-                timing.generation, timing.ticks, timing.totalTickNanos / 1_000_000L, timing.maxTickNanos / 1_000_000L);
-            startupTiming = null;
-        }
+        JeiOptStartupDiagnostics.clientTickFinished(tickStarted);
     }
 
     public static long resourceRevision() {
-        return RESOURCE_REVISION.get();
+        return ResourceRevision.current();
     }
 
     public static void resourcesChanged() {
-        RESOURCE_REVISION.incrementAndGet();
+        ResourceRevision.advance();
     }
 
     public static void runGuiRegistration(Runnable callback) {
+        if (Boolean.TRUE.equals(GUI_REGISTRATION.get())) {
+            callback.run();
+            return;
+        }
         GUI_REGISTRATION.set(true);
         try {
             callback.run();
@@ -123,6 +103,20 @@ public final class JeiOptFilterBootstrap {
     public static void scheduleNative(Pending pending, AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState,
         ElementPrefixParser parser, Supplier<IElementSearch> baseline, Consumer<IElementSearch> publish,
         Runnable rebuild, Runnable refresh) {
+        if (JeiOptExecutors.isJeiStartThread()) {
+            // Some plugins construct a legacy/modern filter outside GUI registration. Capture
+            // connection and language on the client, then wait only on the startup thread.
+            JeiOptExecutors.runOnMainThreadAndWait(() ->
+                scheduleNativeOnClient(pending, hiddenState, parser, baseline, publish, rebuild, refresh));
+            awaitBuilds();
+        } else {
+            scheduleNativeOnClient(pending, hiddenState, parser, baseline, publish, rebuild, refresh);
+        }
+    }
+
+    private static void scheduleNativeOnClient(Pending pending, AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState,
+        ElementPrefixParser parser, Supplier<IElementSearch> baseline, Consumer<IElementSearch> publish,
+        Runnable rebuild, Runnable refresh) {
         FilterPublication publication = new FilterPublication(publish, rebuild, refresh);
         long generation = publication.generation;
         long started = System.nanoTime();
@@ -141,7 +135,7 @@ public final class JeiOptFilterBootstrap {
                 }
                 return baseline.get();
             });
-            JeiOptimize.LOGGER.info("JEI native budgeted filter published: generation={}, ingredients={}, totalMs={}, retainedBuilders={}, fallback={}",
+            ModInfo.LOGGER.info("JEI native budgeted filter published: generation={}, ingredients={}, totalMs={}, retainedBuilders={}, fallback={}",
                 generation, pending.ingredients().size(), (System.nanoTime() - started) / 1_000_000L,
                 failure == null ? storages.size() : 0, failure != null);
             return null;
@@ -186,12 +180,12 @@ public final class JeiOptFilterBootstrap {
                 }
                 return DirectSearchStorages.createSearch(pending.parser(), pending.ingredients(), manager);
             });
-            JeiOptimize.LOGGER.info("JEI direct budgeted filter published: generation={}, ingredients={}, totalMs={}, flushedStorages={}, fallback={}",
+            ModInfo.LOGGER.info("JEI direct budgeted filter published: generation={}, ingredients={}, totalMs={}, flushedStorages={}, fallback={}",
                 generation, total, (System.nanoTime() - started) / 1_000_000L, failure == null ? flushedStorages[0] : 0, failure != null);
             return null;
         });
         publication.track(build, flushed, published, List.of());
-        JeiOptimize.LOGGER.info("JEI direct budgeted filter scheduled: generation={}, ingredients={}", generation, total);
+        ModInfo.LOGGER.info("JEI direct budgeted filter scheduled: generation={}, ingredients={}", generation, total);
     }
 
     private static CompletableFuture<IElementSearch> flushDirectStorages(IElementSearch search, List<Object> storages,
@@ -206,7 +200,7 @@ public final class JeiOptFilterBootstrap {
         }
         CompletableFuture<IElementSearch> result = new CompletableFuture<>();
         JeiOptRuntimeState.track(generation, result);
-        JeiOptClientTickQueue.enqueue(new BooleanSupplier() {
+        JeiOptClientTickQueue.enqueue(generation, result, new BooleanSupplier() {
             private int cursor;
             private int ticks;
             private long totalNanos;
@@ -230,10 +224,10 @@ public final class JeiOptFilterBootstrap {
                         slowestNanos = Math.max(slowestNanos, elapsed);
                         if (cursor == storages.size()) {
                             if (nativeBuilders) {
-                                JeiOptimize.LOGGER.info("JEI native builders sealed: generation={}, builders={}, sealMs={}, slowestMs={}, ticks={}",
+                                ModInfo.LOGGER.info("JEI native builders sealed: generation={}, builders={}, sealMs={}, slowestMs={}, ticks={}",
                                     generation, cursor, totalNanos / 1_000_000L, slowestNanos / 1_000_000L, ticks);
                             } else {
-                                JeiOptimize.LOGGER.info("JEI search storages flushed: generation={}, storages={}, flushMs={}, slowestMs={}, ticks={}",
+                                ModInfo.LOGGER.info("JEI search storages flushed: generation={}, storages={}, flushMs={}, slowestMs={}, ticks={}",
                                     generation, cursor, totalNanos / 1_000_000L, slowestNanos / 1_000_000L, ticks);
                             }
                             result.complete(search);
@@ -252,6 +246,20 @@ public final class JeiOptFilterBootstrap {
             }
         });
         return result;
+    }
+
+    /** Each callback may synchronously stop JEI or start a reload. Recheck before touching the next owner. */
+    static void installFilter(Runnable checkActive, Runnable install, BooleanSupplier needsRebuild,
+        Runnable rebuild, Runnable refresh) {
+        checkActive.run();
+        install.run();
+        checkActive.run();
+        if (needsRebuild.getAsBoolean()) {
+            rebuild.run();
+            checkActive.run();
+        }
+        refresh.run();
+        checkActive.run();
     }
 
     private static final class FilterPublication {
@@ -282,19 +290,20 @@ public final class JeiOptFilterBootstrap {
 
         private void finish(IElementSearch search, Throwable failure, Supplier<IElementSearch> baseline) {
             Throwable cause = recoverableFailure(failure);
-            checkActive();
             if (cause != null) {
-                JeiOptimize.LOGGER.warn("JEI budgeted filter build failed. Retrying once with JEI's synchronous search.", cause);
-                search = baseline.get();
                 checkActive();
+                ModInfo.LOGGER.warn("JEI budgeted filter build failed. Retrying once with JEI's synchronous search.", cause);
+                search = baseline.get();
             }
-            publish.accept(search);
+            install(search, false);
+        }
+
+        private void install(IElementSearch search, boolean forceRebuild) {
             // A fresh search alone does not restore the element info cache after a partial reload.
-            if (initialResources != resourceRevision()
-                || !initialLanguage.equals(Minecraft.getInstance().getLanguageManager().getSelected())) {
-                rebuild.run();
-            }
-            refresh.run();
+            installFilter(this::checkActive, () -> publish.accept(search),
+                () -> forceRebuild || initialResources != resourceRevision()
+                    || !initialLanguage.equals(Minecraft.getInstance().getLanguageManager().getSelected()),
+                rebuild, refresh);
         }
 
         private void track(CompletableFuture<?> build, CompletableFuture<?> finalized, CompletableFuture<Void> published,
@@ -303,14 +312,15 @@ public final class JeiOptFilterBootstrap {
             published.whenComplete((ignored, failure) -> {
                 if (failure != null) {
                     build.cancel(false);
-                    finalized.cancel(false);
+                    if (finalized != build) {
+                        finalized.cancel(false);
+                    }
                     if (!storages.isEmpty()) {
                         Minecraft.getInstance().execute(() -> storages.forEach(DeferredNativeSearchStorage::discard));
                     }
                 }
             });
             GATE.register(generation, published);
-            JeiOptRuntimeState.track(generation, build);
             JeiOptRuntimeState.track(generation, published);
         }
     }
@@ -341,9 +351,8 @@ public final class JeiOptFilterBootstrap {
         AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState, ElementPrefixParser parser, IElementSearch empty,
         Supplier<IElementSearch> factory, Supplier<IElementSearch> baseline, Consumer<IElementSearch> publish,
         Runnable rebuild, Runnable refresh) {
-        long generation = JeiOptRuntimeState.currentGeneration();
-        long initialResources = resourceRevision();
-        String initialLanguage = Minecraft.getInstance().getLanguageManager().getSelected();
+        FilterPublication publication = new FilterPublication(publish, rebuild, refresh);
+        long generation = publication.generation;
         TooltipFilterBuild tooltipBuild;
         CompletableFuture<IElementSearch> build;
         try {
@@ -354,9 +363,10 @@ public final class JeiOptFilterBootstrap {
             tooltipBuild = new TooltipFilterBuild(infos, manager, hiddenState, parser, empty, factory, adapter);
             build = tooltipBuild.start();
         } catch (Exception | LinkageError failure) {
-            JeiOptimize.LOGGER.info("JEI tooltip index bypass: {}; retaining native search", failure.getMessage());
-            publish.accept(baseline.get());
-            refresh.run();
+            ModInfo.LOGGER.info("JEI tooltip index bypass: {}; retaining native search", failure.getMessage());
+            recoverableFailure(failure);
+            publication.checkActive();
+            publication.install(baseline.get(), false);
             return;
         } catch (Throwable failure) {
             if (failure instanceof Error error) {
@@ -365,41 +375,16 @@ public final class JeiOptFilterBootstrap {
             throw new IllegalStateException(failure);
         }
         CompletableFuture<Void> published = build.thenAccept(search -> {
-            if (!Minecraft.getInstance().isSameThread()) {
-                throw new IllegalStateException("Filter publication requires client thread");
-            }
-            JeiOptExecutors.checkJeiStartGeneration(generation);
-            publish.accept(search);
-            if (tooltipBuild.needsRebuildBeforePublication() || initialResources != resourceRevision()
-                || !initialLanguage.equals(Minecraft.getInstance().getLanguageManager().getSelected())) {
-                rebuild.run();
-            }
-            refresh.run();
+            publication.install(search, tooltipBuild.needsRebuildBeforePublication());
             JeiOptStartupProgressState.markReady(generation);
-            JeiOptimize.LOGGER.info("JEI tooltip filter published on client thread: generation={}", generation);
+            ModInfo.LOGGER.info("JEI tooltip filter published on client thread: generation={}", generation);
         });
-        JeiOptStartupProgressState.trackPublication(generation, published);
-        GATE.register(generation, published);
-        JeiOptRuntimeState.track(generation, published);
+        publication.track(build, build, published, List.of());
     }
 
     public static void clear() {
-        startupTiming = null;
+        JeiOptStartupDiagnostics.clearTiming();
         GATE.clear();
-    }
-
-    private static final class StartupTiming {
-        private final long generation;
-        private final long started = System.nanoTime();
-        private long ticks;
-        private long totalTickNanos;
-        private long maxTickNanos;
-        private volatile boolean published;
-        private volatile boolean cancelled;
-
-        private StartupTiming(long generation) {
-            this.generation = generation;
-        }
     }
 
     public record Pending(

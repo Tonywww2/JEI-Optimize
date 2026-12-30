@@ -1,9 +1,10 @@
 package com.tonywww.jeioptimize.runtime;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
@@ -12,19 +13,44 @@ import java.util.function.BooleanSupplier;
 
 public final class JeiOptClientTickQueue {
     private static final Object LOCK = new Object();
-    private static final Queue<BooleanSupplier> WORK = new ArrayDeque<>();
+    private static final Queue<Work> WORK = new ArrayDeque<>();
+    private static volatile long epoch;
     private static volatile boolean hasWork;
     private static final ThreadLocal<Long> CURRENT_DEADLINE_NANOS = new ThreadLocal<>();
 
     private JeiOptClientTickQueue() {
     }
 
-    public static void enqueue(BooleanSupplier work) {
-        Objects.requireNonNull(work, "work");
-        synchronized (LOCK) {
-            WORK.add(work);
-            hasWork = true;
+    private record Work(long generation, long epoch, CompletableFuture<?> owner, BooleanSupplier step) {
+        boolean active() {
+            return epoch == JeiOptClientTickQueue.epoch && JeiOptRuntimeState.isCurrent(generation)
+                && (owner == null || !owner.isDone());
         }
+
+        void cancel() {
+            if (owner != null) {
+                owner.cancel(false);
+            }
+        }
+    }
+
+    public static void enqueue(BooleanSupplier work) {
+        enqueue(JeiOptExecutors.currentJeiStartGeneration(), null, work);
+    }
+
+    public static void enqueue(long generation, CompletableFuture<?> owner, BooleanSupplier step) {
+        offer(new Work(generation, epoch, owner, Objects.requireNonNull(step, "step")));
+    }
+
+    private static void offer(Work work) {
+        synchronized (LOCK) {
+            if (work.active()) {
+                WORK.add(work);
+                hasWork = true;
+                return;
+            }
+        }
+        work.cancel();
     }
 
     public static void enqueue(Runnable work) {
@@ -36,9 +62,23 @@ public final class JeiOptClientTickQueue {
     }
 
     public static void awaitNextClientTick() {
+        if (!JeiOptExecutors.isJeiStartThread()) {
+            throw new IllegalStateException("Only the JEI startup thread may wait for a tick");
+        }
+        JeiOptExecutors.checkJeiStartActive();
+        long generation = JeiOptExecutors.currentJeiStartGeneration();
         CompletableFuture<Void> barrier = new CompletableFuture<>();
-        enqueue(() -> barrier.complete(null));
-        JeiOptExecutors.awaitJeiStartTask(barrier);
+        JeiOptRuntimeState.track(generation, barrier);
+        enqueue(generation, barrier, () -> {
+            barrier.complete(null);
+            return true;
+        });
+        try {
+            JeiOptExecutors.awaitJeiStartTask(barrier);
+        } finally {
+            // An interrupt can end the wait while the client is still between ticks.
+            barrier.cancel(false);
+        }
     }
 
     public static boolean hasTimeRemaining() {
@@ -57,10 +97,15 @@ public final class JeiOptClientTickQueue {
     }
 
     public static void clear() {
+        List<Work> abandoned;
         synchronized (LOCK) {
+            epoch++; // A step already executing must not enqueue itself again after a reentrant clear.
+            abandoned = List.copyOf(WORK);
             WORK.clear();
             hasWork = false;
         }
+        // Completion handlers can run inline and submit new work.
+        abandoned.forEach(Work::cancel);
     }
 
     public static void drainForCurrentTick() {
@@ -79,25 +124,36 @@ public final class JeiOptClientTickQueue {
 
         int budgetMs = JeiOptFeatureFlags.ingredientFilterBudgetMs();
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budgetMs);
+        drain(remaining, deadline);
+    }
+
+    static void drain(int remaining, long deadline) {
         CURRENT_DEADLINE_NANOS.set(deadline);
         try {
             while (remaining > 0 && hasTimeRemaining()) {
-                BooleanSupplier work = poll();
+                Work work = poll();
                 if (work == null) {
                     return;
                 }
                 remaining--;
+                if (!work.active()) {
+                    work.cancel();
+                    continue;
+                }
 
                 boolean complete;
                 try {
-                    complete = work.getAsBoolean();
+                    complete = work.step().getAsBoolean();
                 } catch (RuntimeException | LinkageError e) {
-                    JeiOptimize.LOGGER.error("JEI Optimize client tick work failed; dropping task", e);
+                    if (work.owner() != null) {
+                        work.owner().completeExceptionally(e);
+                    }
+                    ModInfo.LOGGER.error("JEI Optimize client tick work failed; dropping task", e);
                     continue;
                 }
 
                 if (!complete) {
-                    enqueue(work);
+                    offer(work);
                 }
             }
         } finally {
@@ -105,9 +161,9 @@ public final class JeiOptClientTickQueue {
         }
     }
 
-    private static BooleanSupplier poll() {
+    private static Work poll() {
         synchronized (LOCK) {
-            BooleanSupplier next = WORK.poll();
+            Work next = WORK.poll();
             hasWork = !WORK.isEmpty();
             return next;
         }

@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.recipe.CoveragePairPlanner;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -83,7 +83,7 @@ public final class IronsSpellsRecipeCompactor {
                 PLANS.put(recipe, new RecipePlan(item, List.copyOf(variantsByRecipe.get(index)), factory));
             }
 
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize compacted Iron's Spells imbuing from {} combinations to {} representative combinations across {} recipes",
                 (long) imbueRecipes.size() * variants.size(),
                 plan.size(),
@@ -207,7 +207,7 @@ public final class IronsSpellsRecipeCompactor {
 
     private static void warnOnce(String message, Throwable error) {
         if (WARNING_LOGGED.compareAndSet(false, true)) {
-            JeiOptimize.LOGGER.warn(message, error);
+            ModInfo.LOGGER.warn(message, error);
         }
     }
 

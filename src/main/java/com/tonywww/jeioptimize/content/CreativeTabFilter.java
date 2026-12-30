@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.content;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
@@ -44,12 +44,12 @@ public final class CreativeTabFilter {
             return true;
         });
         if (!skipped.isEmpty()) {
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "JEI Optimize skipped {} creative tab(s) on request; their items will not appear in JEI: {}",
                 skipped.size(), String.join(", ", skipped));
         }
         if (!unused.isEmpty()) {
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "JEI Optimize found no creative tab matching {}. Available tabs: {}",
                 String.join(", ", unused),
                 tabs.stream().map(CreativeTabFilter::idOf).sorted().toList());
@@ -95,7 +95,7 @@ public final class CreativeTabFilter {
                 return key.toString();
             }
         } catch (RuntimeException | LinkageError e) {
-            JeiOptimize.LOGGER.debug("JEI Optimize could not read a creative tab id", e);
+            ModInfo.LOGGER.debug("JEI Optimize could not read a creative tab id", e);
         }
         return "unregistered:" + tab.getDisplayName().getString().toLowerCase(Locale.ROOT).replace(' ', '_');
     }

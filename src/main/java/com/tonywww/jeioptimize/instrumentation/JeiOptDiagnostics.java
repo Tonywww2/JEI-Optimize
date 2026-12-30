@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.instrumentation;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Comparator;
@@ -35,7 +35,7 @@ public final class JeiOptDiagnostics {
         } finally {
             long elapsedNanos = System.nanoTime() - startTime;
             if (elapsedNanos >= LOG_THRESHOLD_NANOS) {
-                JeiOptimize.LOGGER.info("JEI plugin phase '{}' for {} took {}", title, pluginUid, formatDuration(elapsedNanos));
+                ModInfo.LOGGER.info("JEI plugin phase '{}' for {} took {}", title, pluginUid, formatDuration(elapsedNanos));
             }
         }
     }
@@ -47,14 +47,14 @@ public final class JeiOptDiagnostics {
         Map<ResourceLocation, Map<JeiPluginCallContext.RegistrationMetric, Long>> counts =
             JeiPluginCallContext.snapshotCounts();
         if (counts.isEmpty()) {
-            JeiOptimize.LOGGER.info("JEI Optimize registration counts: none recorded");
+            ModInfo.LOGGER.info("JEI Optimize registration counts: none recorded");
             return;
         }
         counts.entrySet().stream()
             .sorted(Comparator.comparingLong(
                 (Map.Entry<ResourceLocation, Map<JeiPluginCallContext.RegistrationMetric, Long>> entry) ->
                     entry.getValue().getOrDefault(JeiPluginCallContext.RegistrationMetric.RECIPES, 0L)).reversed())
-            .forEach(entry -> JeiOptimize.LOGGER.info(
+            .forEach(entry -> ModInfo.LOGGER.info(
                 "JEI Optimize registration counts for {}: {}", entry.getKey(), formatCounts(entry.getValue())));
         JeiPluginCallContext.clearCounts();
     }

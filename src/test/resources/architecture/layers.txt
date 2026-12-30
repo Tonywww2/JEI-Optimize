@@ -1,0 +1,38 @@
+# FI P0–P2 logical modules. Class rules take priority over packages.
+layer 0 open Foundation
+metadata core
+config config
+value runtime.JeiOptCompatibilityState snapshot
+layer 1a open Runtime
+runtime runtime
+layer 1b open Observability
+observability instrumentation
+layer 2a closed Features
+search index mixin.accessor.ElementSearchStorageAccessor mixin.accessor.ElementSearchTooltipAccessor
+recipes recipe integration.CachedRecipeGetter
+content content
+ui ui
+layer 2b closed Publication
+publication runtime.JeiOptFilterBootstrap runtime.JeiOptRuntimePublication
+layer 3a closed Integrations
+celestial integration.CelestialForgeReinforceCache integration.CelestialForgeReinforceInputPool
+embers integration.EmbersDawnstoneAnvilCompactor
+galore integration.GeneratorGaloreRecipeCompactor
+gtceu integration.GtceuRecipeRegistrationBatcher
+ironfurnaces integration.IronFurnacesGeneratorCompactor
+irons integration.IronsSpellsRecipeCompactor
+layout integration.LegacyLazyRecipeLayoutList
+mekanism integration.MekanismNutritionalRecipeCompactor
+minecolonies integration.MineColoniesAttributeModifiers integration.MineColoniesJeiToolScanCache
+trees integration.ProductiveTreesStripperToolCache
+sfm integration.SfmFallingAnvilCache integration.SfmFallingAnvilRepresentativeLimiter
+storage integration.SophisticatedStorageShulkerRecipeAccess mixin.accessor.SophisticatedStorageShulkerRecipeAccessor
+thermal integration.ThermalStirlingRecipeCompactor
+tconstruct integration.TinkersCastingRecipeCompactor
+car integration.UltimateCarWorkshopCompactor
+layer 3b open Assembly
+entry JeiOptimize
+selection <root>
+hooks mixin..
+startup integration.JeiOptJeiPlugin integration.JeiOptStartupDriver
+dev instrumentation.JeiOptBenchmark instrumentation.IndexReloadCheck

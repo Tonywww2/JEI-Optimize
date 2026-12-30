@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.integration;
 
 //? if forge {
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.IRecipeManager;
@@ -92,7 +92,7 @@ public final class LegacyLazyRecipeLayoutList<T> implements IRecipeLayoutList {
                 });
             return layoutFactory.create(drawable);
         } catch (RuntimeException | LinkageError error) {
-            JeiOptimize.LOGGER.error("Failed to create a lazy JEI recipe layout", error);
+            ModInfo.LOGGER.error("Failed to create a lazy JEI recipe layout", error);
             return layoutFactory.create(new RecipeLayoutDrawableErrored<>(
                 recipeCategory,
                 recipe,

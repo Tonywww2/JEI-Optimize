@@ -1,5 +1,6 @@
 package com.tonywww.jeioptimize;
 
+import com.tonywww.jeioptimize.core.ModInfo;
 import org.apache.logging.log4j.LogManager;
 
 import java.io.IOException;
@@ -19,19 +20,23 @@ final class EarlyMixinConfig {
     }
 
     private static final class Holder {
-        static final Map<String, Boolean> BOOLEANS = load();
+        static final Map<String, Boolean> BOOLEANS = load(Path.of("config"));
+    }
 
-        private static Map<String, Boolean> load() {
-            Path file = Path.of("config", JeiOptimize.MOD_ID + "-client.toml");
-            try {
-                if (Files.isReadable(file)) {
-                    return parse(Files.readAllLines(file));
-                }
-            } catch (IOException | RuntimeException error) {
-                LogManager.getLogger(JeiOptimize.MOD_ID).debug("Could not read early Mixin flags from {}", file, error);
+    static Map<String, Boolean> load(Path directory) {
+        Path file = directory.resolve(ModInfo.CLIENT_CONFIG);
+        try {
+            // The loader copies the legacy file later. Only a confirmed absence permits fallback.
+            if (Files.notExists(file)) {
+                file = directory.resolve(ModInfo.LEGACY_CLIENT_CONFIG);
             }
-            return Map.of();
+            if (Files.isRegularFile(file) && Files.isReadable(file)) {
+                return parse(Files.readAllLines(file));
+            }
+        } catch (IOException | RuntimeException error) {
+            LogManager.getLogger(ModInfo.MOD_ID).debug("Could not read early Mixin flags from {}", file, error);
         }
+        return Map.of();
     }
 
     static Map<String, Boolean> parse(List<String> lines) {

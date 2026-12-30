@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.instrumentation;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 
@@ -36,7 +36,7 @@ public final class JeiClientTaskPumpDiagnostics {
             IllegalStateException callSite = new IllegalStateException(
                 "First blocked off-main Minecraft Client task-pump call during JEI startup"
             );
-            JeiOptimize.LOGGER.error(
+            ModInfo.LOGGER.error(
                 "JEI Optimize blocked the JEI startup thread from pumping Minecraft Client tasks. "
                     + "generation={}, phase='{}', plugin={}, class={}. The Render thread remains the sole "
                     + "consumer; add this plugin to mainThreadPlugins and report this complete stack.",
@@ -47,7 +47,7 @@ public final class JeiClientTaskPumpDiagnostics {
                 callSite
             );
         } else if (isPowerOfTen(currentHitCount)) {
-            JeiOptimize.LOGGER.warn(
+            ModInfo.LOGGER.warn(
                 "JEI Optimize has blocked {} off-main Minecraft Client task-pump calls in startup generation {}.",
                 currentHitCount,
                 generation

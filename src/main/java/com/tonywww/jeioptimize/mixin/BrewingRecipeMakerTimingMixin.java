@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.mixin;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
@@ -38,7 +38,7 @@ public abstract class BrewingRecipeMakerTimingMixin {
         }
         long elapsedMs = (System.nanoTime() - jeiopt$brewingStartNanos) / 1_000_000L;
         List<Object> result = callbackInfo.getReturnValue();
-        JeiOptimize.LOGGER.info(
+        ModInfo.LOGGER.info(
             "JEI Optimize brewing recipe generation: {} recipes in {} ms",
             result == null ? -1 : result.size(),
             elapsedMs

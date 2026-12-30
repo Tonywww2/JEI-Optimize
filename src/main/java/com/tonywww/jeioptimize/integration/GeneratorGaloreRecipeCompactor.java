@@ -4,8 +4,8 @@ import com.tonywww.jeioptimize.recipe.JeiIngredientUid;
 
 import com.tonywww.jeioptimize.recipe.RecipeIngredientAccess;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -108,7 +108,7 @@ public final class GeneratorGaloreRecipeCompactor {
                 compacted.add(compactedRecipe);
             }
 
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize compacted Generator Galore solid fuels from {} to {} recipe pages",
                 recipes.size(),
                 compacted.size()
@@ -116,7 +116,7 @@ public final class GeneratorGaloreRecipeCompactor {
             return List.copyOf(compacted);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             if (WARNING_LOGGED.compareAndSet(false, true)) {
-                JeiOptimize.LOGGER.warn(
+                ModInfo.LOGGER.warn(
                     "Could not compact Generator Galore solid-fuel recipes; keeping the original recipes",
                     error
                 );

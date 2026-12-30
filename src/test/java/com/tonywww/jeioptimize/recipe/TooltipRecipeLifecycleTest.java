@@ -3,6 +3,7 @@ package com.tonywww.jeioptimize.recipe;
 import com.tonywww.jeioptimize.instrumentation.JeiRuntimeGeneration;
 import com.tonywww.jeioptimize.integration.GtceuRecipeRegistrationBatcher;
 import com.tonywww.jeioptimize.integration.JeiOptStartupDriver;
+import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ public final class TooltipRecipeLifecycleTest {
         verifyRegistrationBatches();
         verifyIndex();
         verifyTeardown();
+        verifyReentrantTeardown();
         System.out.println("TooltipRecipeLifecycleTest passed");
     }
 
@@ -191,6 +193,21 @@ public final class TooltipRecipeLifecycleTest {
             "disconnect must release the collection, index and old backing storage");
         check(!index.prepare(recipes, generation, true), "late worker cannot restore a stale index");
         check(!JeiOptRuntimeState.hasRuntimeUnloadedOnce(), "stop before the first start is not a reload");
+    }
+
+    private static void verifyReentrantTeardown() {
+        CompletableFuture<Void> old = new CompletableFuture<>();
+        CompletableFuture<Void> replacement = new CompletableFuture<>();
+        JeiOptRuntimeState.track(JeiOptRuntimeState.currentGeneration(), old);
+        old.whenComplete((ignored, failure) -> {
+            long newer = JeiOptRuntimeState.invalidateAndGetGeneration();
+            JeiOptClientTickQueue.enqueue(newer, replacement, () -> true);
+        });
+        JeiOptStartupDriver.onJeiStopping();
+        check(old.isCancelled() && !replacement.isDone() && JeiOptClientTickQueue.size() == 1,
+            "reentrant generation change protects new work from the earlier teardown");
+        JeiOptClientTickQueue.clear();
+        check(replacement.isCancelled(), "the new owner can retire its own work");
     }
 
     private static void check(boolean condition, String reason) {

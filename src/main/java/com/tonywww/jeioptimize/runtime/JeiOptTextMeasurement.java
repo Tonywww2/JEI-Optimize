@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.runtime;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 
 /**
  * Decides whether JEI plugin work that measures text must stay on the client thread.
@@ -26,7 +26,7 @@ public final class JeiOptTextMeasurement {
         }
         if (splitter != reportedSplitter) {
             reportedSplitter = splitter;
-            JeiOptimize.LOGGER.info("JEI category registration runs on the client thread: client text measurement is provided by {}",
+            ModInfo.LOGGER.info("JEI category registration runs on the client thread: client text measurement is provided by {}",
                 splitter == null ? "an unavailable font" : splitter.getName());
         }
         return true;

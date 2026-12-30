@@ -17,6 +17,7 @@ final class MixinRequirements {
     static final String MIXIN_PACKAGE = "com.tonywww.jeioptimize.mixin.";
     static final String STARTER_MIXIN = MIXIN_PACKAGE + "JeiStarterMixin";
     static final String PLUGIN_CALLER_MIXIN = MIXIN_PACKAGE + "PluginCallerMixin";
+    static final String STARTER_RUNTIME_CALLBACKS_MIXIN = MIXIN_PACKAGE + "JeiStarterRuntimeCallbacksMixin";
     static final String STARTER_PUBLISH_LEGACY_MIXIN = MIXIN_PACKAGE + "JeiStarterPublishLegacyMixin";
     static final String STARTER_PUBLISH_MODERN_MIXIN = MIXIN_PACKAGE + "JeiStarterPublishModernMixin";
     static final String GUI_RENDER_GUARD_MIXIN = MIXIN_PACKAGE + "JeiGuiRenderGuardMixin";
@@ -430,10 +431,6 @@ final class MixinRequirements {
     );
 
     static final Map<String, Requirement> REQUIREMENTS = Map.ofEntries(
-        Map.entry(PLUGIN_CALLER_MIXIN, Requirement.method(
-            "client-thread plugin callbacks",
-            "callOnPlugins",
-            PLUGIN_CALLBACK_DESCRIPTOR)),
         Map.entry(MIXIN_PACKAGE + "IngredientFilterMixin", Requirement.method(
             "async ingredient filter",
             "<init>",
@@ -537,10 +534,6 @@ final class MixinRequirements {
             "Productive Trees log-stripping tool caching",
             "setRecipe")),
         Map.entry(TINKERS_PLUGIN_MIXIN, TINKERS_REGISTER_RECIPES),
-        Map.entry(STARTER_PUBLISH_MODERN_MIXIN, Requirement.field(
-            "async JEI runtime publication",
-            "running",
-            "Z")),
         Map.entry(MIXIN_PACKAGE + "RecipeManagerInternalCompactMixin", Requirement.method(
             "delayed recipe list compaction",
             "compact",

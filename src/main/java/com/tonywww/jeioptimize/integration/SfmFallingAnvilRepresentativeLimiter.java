@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.recipe.ItemStackRepresentativeSelector;
 import com.tonywww.jeioptimize.recipe.RepresentativeItemLimiter;
 import net.minecraft.world.item.ItemStack;
@@ -31,7 +31,7 @@ public final class SfmFallingAnvilRepresentativeLimiter {
         CONTEXT.remove();
         if (context != null) {
             RepresentativeItemLimiter limiter = context.limiter();
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize kept {} of {} SFM Falling Anvil tool representatives across {} enchantments",
                 limiter.selectedCount(),
                 limiter.consideredCount(),

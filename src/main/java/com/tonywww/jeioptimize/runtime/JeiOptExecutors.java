@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.runtime;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import net.minecraft.client.Minecraft;
 
 import java.util.List;
@@ -61,8 +61,14 @@ public final class JeiOptExecutors {
 
     public static Future<?> runJeiStartAsync(long generation, Runnable runnable) {
         Objects.requireNonNull(runnable, "runnable");
-        JeiStartTask task = new JeiStartTask(generation);
         synchronized (JEI_START_LOCK) {
+            // Completion callbacks can reenter startup before the original caller submits its task.
+            if (!JeiOptRuntimeState.isCurrent(generation)) {
+                CompletableFuture<Void> stale = new CompletableFuture<>();
+                stale.cancel(false);
+                return stale;
+            }
+            JeiStartTask task = new JeiStartTask(generation);
             if (latestJeiStart != null) {
                 latestJeiStart.cancel();
             }
@@ -75,7 +81,7 @@ public final class JeiOptExecutors {
                     runnable.run();
                     checkJeiStartActive();
                 } finally {
-                    JeiOptRuntimePublication.clearPendingCallbacks();
+                    task.actions.clear();
                     CURRENT_JEI_START.remove();
                     activeJeiStartThread = null;
                     retireJeiStartExecutor(task, executor);
@@ -121,6 +127,26 @@ public final class JeiOptExecutors {
         return isJeiStartThread() ? CURRENT_JEI_START.get().generation : JeiOptRuntimeState.currentGeneration();
     }
 
+    // Confined to the startup task. Only the publication coordinator supplies or consumes these actions.
+    static StartActions startActions() {
+        JeiStartTask task = CURRENT_JEI_START.get();
+        if (task == null) {
+            throw new IllegalStateException("Only the JEI startup thread owns startup actions");
+        }
+        ensureJeiStartActive(task);
+        return task.actions;
+    }
+
+    static final class StartActions {
+        Runnable callbacks;
+        Runnable install;
+
+        void clear() {
+            callbacks = null;
+            install = null;
+        }
+    }
+
     public static void checkJeiStartActive() {
         if (isJeiStartThread()) {
             ensureJeiStartActive(CURRENT_JEI_START.get());
@@ -153,6 +179,9 @@ public final class JeiOptExecutors {
             throw new JeiStartCancelled();
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
+            if (cause instanceof CancellationException) {
+                throw new JeiStartCancelled();
+            }
             if (cause instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
@@ -198,6 +227,9 @@ public final class JeiOptExecutors {
             throw new JeiStartCancelled();
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
+            if (task != null && cause instanceof CancellationException) {
+                throw new JeiStartCancelled();
+            }
             if (cause instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
@@ -300,7 +332,7 @@ public final class JeiOptExecutors {
     private static ExecutorService jeiStartExecutorLocked() {
         if (jeiStartExecutor == null || jeiStartExecutor.isShutdown()) {
             jeiStartExecutor = Executors.newSingleThreadExecutor(runnable -> {
-                Thread thread = new Thread(runnable, JeiOptimize.MOD_ID + "-start");
+                Thread thread = new Thread(runnable, ModInfo.MOD_ID + "-start");
                 thread.setDaemon(true);
                 thread.setPriority(Math.max(Thread.MIN_PRIORITY, Thread.NORM_PRIORITY - 1));
                 thread.setUncaughtExceptionHandler((t, e) ->
@@ -342,7 +374,7 @@ public final class JeiOptExecutors {
         AtomicInteger threadIndex = new AtomicInteger(1);
         ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
         return runnable -> {
-            Thread thread = new Thread(runnable, JeiOptimize.MOD_ID + "-worker-" + threadIndex.getAndIncrement());
+            Thread thread = new Thread(runnable, ModInfo.MOD_ID + "-worker-" + threadIndex.getAndIncrement());
             thread.setDaemon(true);
             thread.setPriority(Math.max(Thread.MIN_PRIORITY, Thread.NORM_PRIORITY - 1));
             if (contextClassLoader != null) {
@@ -362,6 +394,7 @@ public final class JeiOptExecutors {
     private static final class JeiStartTask {
         private final long generation;
         private final AtomicBoolean cancelled = new AtomicBoolean();
+        private final StartActions actions = new StartActions();
         private FutureTask<Void> future;
 
         private JeiStartTask(long generation) {

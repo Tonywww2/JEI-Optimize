@@ -10,10 +10,11 @@ import mezz.jei.gui.ingredients.IListElementInfo;
 import mezz.jei.gui.search.ElementPrefixParser;
 import mezz.jei.gui.search.IElementSearch;
 
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 /**
  * Populates one isolated JEI search incrementally on client ticks. Visibility, tooltip, tag,
@@ -22,7 +23,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class AsyncIngredientFilterBuilder {
 
-    private static final AtomicReference<CompletableFuture<IElementSearch>> IN_FLIGHT = new AtomicReference<>();
+    // Identity matters: third-party searches need not implement cheap or stable equality.
+    private static final Map<CompletableFuture<IElementSearch>, IElementSearch> IN_FLIGHT = new IdentityHashMap<>();
 
     private AsyncIngredientFilterBuilder() {
     }
@@ -71,73 +73,97 @@ public final class AsyncIngredientFilterBuilder {
     ) {
         int chunkSize = Math.max(1, requestedChunkSize);
         int chunkCount = (elements.size() + chunkSize - 1) / chunkSize;
-        JeiOptStartupProgressState.registerBuild(generation, chunkCount, elements.size());
-
         CompletableFuture<IElementSearch> future = new CompletableFuture<>();
-        TooltipSearchShadow shadow = TooltipSearchShadow.create(generation, parser, elements.size());
-        AtomicInteger nextIndex = new AtomicInteger();
-        CompletableFuture<IElementSearch> previous = IN_FLIGHT.getAndSet(future);
-        if (previous != null) {
-            previous.cancel(true);
-        }
-        JeiOptClientTickQueue.enqueue(() -> {
-            if (future.isCancelled() || !JeiOptRuntimeState.isCurrent(generation)) {
-                if (shadow != null) {
-                    shadow.cancel();
-                }
+        synchronized (IN_FLIGHT) {
+            if (!JeiOptRuntimeState.isCurrent(generation)) {
                 future.cancel(false);
-                IN_FLIGHT.compareAndSet(future, null);
-                return true;
+                return future;
             }
+            if (search != null && IN_FLIGHT.containsValue(search)) {
+                throw new IllegalStateException("JEI search already has a pending writer");
+            }
+            IN_FLIGHT.put(future, search);
+        }
+        future.whenComplete((result, failure) -> {
+            synchronized (IN_FLIGHT) {
+                IN_FLIGHT.remove(future);
+            }
+        });
+        JeiOptRuntimeState.track(generation, future);
+        if (future.isDone()) {
+            return future;
+        }
 
-            try {
-                boolean processed = false;
-                while (nextIndex.get() < elements.size()
-                    && (shadow == null || shadow.canCapture())
-                    && (!processed || JeiOptClientTickQueue.hasTimeRemaining())) {
-                    int index = nextIndex.getAndIncrement();
-                    IListElementInfo<?> info = elements.get(index);
-                    hiddenStateUpdater.update(info.getElement());
-                    if (shadow == null) {
-                        elementAppender.add(search, info);
-                    } else {
-                        shadow.add(search, info, elementAppender);
-                    }
-                    int completed = index + 1;
-                    if (completed % chunkSize == 0 || completed == elements.size()) {
-                        JeiOptStartupProgressState.markChunkCompleted(generation);
-                    }
-                    processed = true;
-                }
-
-                if (nextIndex.get() < elements.size()) {
-                    return false;
-                }
-                if (shadow != null && !shadow.finish(search)) {
-                    return false;
-                }
-                JeiOptStartupProgressState.markReady(generation);
-                future.complete(search);
-                IN_FLIGHT.compareAndSet(future, null);
-                return true;
-            } catch (RuntimeException | LinkageError e) {
-                if (shadow != null) {
+        TooltipSearchShadow shadow;
+        try {
+            shadow = elements.isEmpty() ? null : TooltipSearchShadow.create(generation, parser, elements.size());
+        } catch (RuntimeException | Error failure) {
+            future.completeExceptionally(failure);
+            throw failure;
+        }
+        if (shadow != null) {
+            future.whenComplete((result, failure) -> {
+                if (failure != null) {
                     shadow.cancel();
                 }
-                future.completeExceptionally(e);
-                IN_FLIGHT.compareAndSet(future, null);
-                return true;
+            });
+        }
+        JeiOptStartupProgressState.registerBuild(generation, chunkCount, elements.size());
+        JeiOptClientTickQueue.enqueue(generation, future, new BooleanSupplier() {
+            // The tick queue owns this cursor exclusively on the client thread.
+            private int nextIndex;
+
+            @Override
+            public boolean getAsBoolean() {
+                try {
+                    boolean processed = false;
+                    while (nextIndex < elements.size()
+                        && (shadow == null || shadow.canCapture())
+                        && (!processed || JeiOptClientTickQueue.hasTimeRemaining())) {
+                        if (future.isDone() || !JeiOptRuntimeState.isCurrent(generation)) {
+                            future.cancel(false);
+                            return true;
+                        }
+                        int index = nextIndex++;
+                        IListElementInfo<?> info = elements.get(index);
+                        hiddenStateUpdater.update(info.getElement());
+                        if (shadow == null) {
+                            elementAppender.add(search, info);
+                        } else {
+                            shadow.add(search, info, elementAppender);
+                        }
+                        int completed = index + 1;
+                        if (completed % chunkSize == 0 || completed == elements.size()) {
+                            JeiOptStartupProgressState.markChunkCompleted(generation);
+                        }
+                        processed = true;
+                    }
+
+                    if (nextIndex < elements.size()) {
+                        return false;
+                    }
+                    if (shadow != null && !shadow.finish(search)) {
+                        return false;
+                    }
+                    JeiOptStartupProgressState.markReady(generation);
+                    future.complete(search);
+                    return true;
+                } catch (RuntimeException | LinkageError e) {
+                    future.completeExceptionally(e);
+                    return true;
+                }
             }
         });
         return future;
     }
 
-    /** Drops a build that is still running for a JEI runtime that is going away. */
+    /** Snapshot first. Cancelling a future may synchronously register another build. */
     public static void cancelInFlight() {
-        CompletableFuture<IElementSearch> future = IN_FLIGHT.getAndSet(null);
-        if (future != null) {
-            future.cancel(true);
+        List<CompletableFuture<IElementSearch>> pending;
+        synchronized (IN_FLIGHT) {
+            pending = List.copyOf(IN_FLIGHT.keySet());
         }
+        pending.forEach(future -> future.cancel(false));
     }
 
     private static void updateHiddenState(IListElement<?> element, IIngredientVisibility ingredientVisibility) {
@@ -148,9 +174,9 @@ public final class AsyncIngredientFilterBuilder {
         }
     }
 
+    /** Retain the original builder method descriptors for existing callers. */
     @FunctionalInterface
-    public interface ElementAppender {
-        void add(IElementSearch search, IListElementInfo<?> element);
+    public interface ElementAppender extends com.tonywww.jeioptimize.index.ElementAppender {
     }
 
     @FunctionalInterface

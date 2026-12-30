@@ -14,6 +14,8 @@ public final class JeiOptStartupProgressState {
     private static int totalChunks;
     private static int totalIngredients;
     private static boolean buildRegistered;
+    private static int preparingBuilds;
+    private static int pendingInstallations;
     private static boolean runtimeComplete;
     private static CompletableFuture<Void> publication = ALREADY_PUBLISHED;
 
@@ -31,6 +33,8 @@ public final class JeiOptStartupProgressState {
             totalChunks = 0;
             totalIngredients = 0;
             buildRegistered = false;
+            preparingBuilds = 0;
+            pendingInstallations = 0;
             runtimeComplete = false;
             publication = new CompletableFuture<>();
         }
@@ -44,11 +48,16 @@ public final class JeiOptStartupProgressState {
             if (generation != expectedGeneration || stage == Stage.CANCELLED || stage == Stage.HIDDEN) {
                 return false;
             }
+            if (stage == Stage.PUBLISHED) {
+                // A later plugin can register another filter after the previous batch installed.
+                publication = new CompletableFuture<>();
+            }
             buildRegistered = true;
-            completedChunks = 0;
-            totalChunks = Math.max(0, chunks);
-            totalIngredients = Math.max(0, ingredients);
-            stage = totalChunks == 0 ? Stage.READY : Stage.INDEXING;
+            preparingBuilds++;
+            pendingInstallations++;
+            totalChunks += Math.max(0, chunks);
+            totalIngredients += Math.max(0, ingredients);
+            stage = totalChunks == completedChunks ? Stage.READY : Stage.INDEXING;
             return true;
         }
     }
@@ -68,8 +77,10 @@ public final class JeiOptStartupProgressState {
                 || (stage != Stage.INDEXING && stage != Stage.READY)) {
                 return;
             }
-            completedChunks = totalChunks;
-            stage = Stage.READY;
+            if (preparingBuilds > 0 && --preparingBuilds == 0) {
+                completedChunks = totalChunks;
+                stage = Stage.READY;
+            }
         }
     }
 
@@ -104,6 +115,10 @@ public final class JeiOptStartupProgressState {
                 || stage == Stage.CANCELLED || stage == Stage.HIDDEN) {
                 return;
             }
+            if (pendingInstallations == 0 || --pendingInstallations > 0) {
+                return;
+            }
+            preparingBuilds = 0;
             completedChunks = totalChunks;
             if (runtimeComplete) {
                 hide();
@@ -157,6 +172,8 @@ public final class JeiOptStartupProgressState {
             totalChunks = 0;
             totalIngredients = 0;
             buildRegistered = false;
+            preparingBuilds = 0;
+            pendingInstallations = 0;
             runtimeComplete = false;
             inactive = new Snapshot(stage, 0, 0, 0);
             toCancel = publication;

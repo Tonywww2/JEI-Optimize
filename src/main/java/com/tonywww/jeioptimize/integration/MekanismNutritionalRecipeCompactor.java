@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.recipe.JeiIngredientUid;
 import com.tonywww.jeioptimize.recipe.RecipeIngredientAccess;
 import mezz.jei.api.constants.VanillaTypes;
@@ -101,7 +101,7 @@ public final class MekanismNutritionalRecipeCompactor {
                 compacted.add(constructor.newInstance(item, mekanismIngredient, group.output()));
             }
 
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize compacted Mekanism Nutritional Liquifier recipes from {} to {} pages",
                 recipes.size(),
                 compacted.size()
@@ -109,7 +109,7 @@ public final class MekanismNutritionalRecipeCompactor {
             return List.copyOf(compacted);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             if (WARNING_LOGGED.compareAndSet(false, true)) {
-                JeiOptimize.LOGGER.warn(
+                ModInfo.LOGGER.warn(
                     "Could not compact Mekanism Nutritional Liquifier recipes; keeping the original recipes",
                     error
                 );
@@ -193,7 +193,7 @@ public final class MekanismNutritionalRecipeCompactor {
                 compacted.put(group.firstKey(), constructor.newInstance(mekanismIngredient, group.fluid(), group.container()));
             }
 
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize compacted Mekanism Nutritional Liquifier recipes from {} to {} pages",
                 recipes.size(),
                 compacted.size()
@@ -201,7 +201,7 @@ public final class MekanismNutritionalRecipeCompactor {
             return compacted;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             if (WARNING_LOGGED.compareAndSet(false, true)) {
-                JeiOptimize.LOGGER.warn(
+                ModInfo.LOGGER.warn(
                     "Could not compact Mekanism Nutritional Liquifier recipes; keeping the original recipes",
                     error
                 );

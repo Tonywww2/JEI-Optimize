@@ -25,7 +25,12 @@ public final class JeiOptRuntimeState {
     }
 
     public static void invalidate() {
-        advanceGeneration(false);
+        invalidateAndGetGeneration();
+    }
+
+    /** Return the retired world's cleanup token, even if a cancellation handler reenters startup. */
+    public static long invalidateAndGetGeneration() {
+        return advanceGeneration(false);
     }
 
     private static long advanceGeneration(boolean starting) {

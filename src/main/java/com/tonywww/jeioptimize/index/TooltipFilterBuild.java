@@ -1,13 +1,13 @@
 package com.tonywww.jeioptimize.index;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
-import com.tonywww.jeioptimize.runtime.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
 import com.tonywww.jeioptimize.runtime.JeiOptTooltipCache;
+import com.tonywww.jeioptimize.runtime.ResourceRevision;
 import com.tonywww.jeioptimize.runtime.TooltipCaptureContext;
 import com.tonywww.jeioptimize.snapshot.TooltipSearchSnapshot;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -43,7 +43,7 @@ public final class TooltipFilterBuild {
     private Object level = Minecraft.getInstance().level;
     private Object player = Minecraft.getInstance().player;
     private String language = Minecraft.getInstance().getLanguageManager().getSelected();
-    private long resourceRevision = JeiOptFilterBootstrap.resourceRevision();
+    private long resourceRevision = ResourceRevision.current();
     private final JeiOptTooltipCache cache;
     private final AtomicBoolean cancelled = new AtomicBoolean();
     private final CompletableFuture<IElementSearch> completion = new CompletableFuture<>();
@@ -118,7 +118,7 @@ public final class TooltipFilterBuild {
         });
         JeiOptRuntimeState.track(generation, completion);
         JeiOptStartupProgressState.registerBuild(generation, infos.size(), infos.size());
-        JeiOptClientTickQueue.enqueue(this::step);
+        JeiOptClientTickQueue.enqueue(generation, completion, this::step);
         return completion;
     }
 
@@ -145,7 +145,7 @@ public final class TooltipFilterBuild {
             if (updateContext(minecraft)) {
                 cache.clear();
                 if (!fallback) {
-                    JeiOptimize.LOGGER.info("JEI tooltip indexing fell back to native search for generation {} "
+                    ModInfo.LOGGER.info("JEI tooltip indexing fell back to native search for generation {} "
                         + "after resources or tooltip context changed", generation);
                     switchToNative();
                 } else if (referenceStarted) {
@@ -298,7 +298,7 @@ public final class TooltipFilterBuild {
             return false;
         }
         validateRuntimeAddition();
-        JeiOptimize.LOGGER.info("JEI tooltip optimized validation passed: {} queries, {} ingredients", queryCursor * 2, infos.size());
+        ModInfo.LOGGER.info("JEI tooltip optimized validation passed: {} queries, {} ingredients", queryCursor * 2, infos.size());
         complete(candidate);
         return true;
     }
@@ -322,7 +322,7 @@ public final class TooltipFilterBuild {
                     throw new IllegalStateException("Runtime addition tooltip mismatch");
                 }
             }
-            JeiOptimize.LOGGER.info("JEI tooltip runtime-add validation passed on isolated delegate");
+            ModInfo.LOGGER.info("JEI tooltip runtime-add validation passed on isolated delegate");
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(failure);
         }
@@ -330,7 +330,7 @@ public final class TooltipFilterBuild {
 
     private boolean updateContext(Minecraft minecraft) {
         String selected = minecraft.getLanguageManager().getSelected();
-        long revision = JeiOptFilterBootstrap.resourceRevision();
+        long revision = ResourceRevision.current();
         String currentMode = adapter.mode();
         int settings = advancedSetting == null ? tooltipSettings : (advancedSetting.getAsBoolean() ? 1 : 0);
         if (revision == resourceRevision && language.equals(selected) && minecraft.level == level
@@ -351,7 +351,7 @@ public final class TooltipFilterBuild {
     }
 
     private void beginFallback(Throwable failure) {
-        JeiOptimize.LOGGER.warn("JEI tooltip indexing fell back to native search for generation {}", generation, failure);
+        ModInfo.LOGGER.warn("JEI tooltip indexing fell back to native search for generation {}", generation, failure);
         switchToNative();
     }
 
@@ -382,7 +382,7 @@ public final class TooltipFilterBuild {
         release();
         completion.complete(search);
         maxTickNanos = Math.max(maxTickNanos, System.nanoTime() - stepStarted);
-        JeiOptimize.LOGGER.info(
+        ModInfo.LOGGER.info(
             "JEI tooltip index ready: generation={}, ingredients={}, extracted={}, ticks={}, nativeFallback={}, cacheHits={}, cacheBytes={}, clientAddMs={}, maxElementMs={}, maxBuildStepMs={}, totalMs={}, getterCalls={}, getterMs={}, maxGetterMs={}, workerMs={}, batches={}, consumedBatches={}, peakQueuedBatches={}, peakPendingChars={}, peakPendingBytes={}, queueFullYields={}, waitingTicks={}, maxElementsPerTick={}, referenceAddMs={}",
             generation, ingredientCount, extracted, ticks, fallback, cacheHits, cacheBytes,
             extractionNanos / 1_000_000L, maxCallbackNanos / 1_000_000L, maxTickNanos / 1_000_000L,

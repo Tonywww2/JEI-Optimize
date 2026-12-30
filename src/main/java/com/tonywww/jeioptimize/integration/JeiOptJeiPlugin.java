@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.instrumentation.JeiOptBenchmark;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -16,9 +16,9 @@ import net.minecraft.resources.ResourceLocation;
 @JeiPlugin
 public final class JeiOptJeiPlugin implements IModPlugin {
     //? if forge {
-    private static final ResourceLocation PLUGIN_UID = new ResourceLocation(JeiOptimize.MOD_ID, "core");
+    private static final ResourceLocation PLUGIN_UID = new ResourceLocation(ModInfo.MOD_ID, "core");
     //?} else {
-    /*private static final ResourceLocation PLUGIN_UID = ResourceLocation.fromNamespaceAndPath(JeiOptimize.MOD_ID, "core");
+    /*private static final ResourceLocation PLUGIN_UID = ResourceLocation.fromNamespaceAndPath(ModInfo.MOD_ID, "core");
     *///?}
 
     @Override

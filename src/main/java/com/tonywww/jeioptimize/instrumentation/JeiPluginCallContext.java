@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.instrumentation;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import net.minecraft.resources.ResourceLocation;
@@ -89,9 +89,9 @@ public final class JeiPluginCallContext {
 
     private static ResourceLocation unknownPlugin() {
         //? if forge {
-        return new ResourceLocation(JeiOptimize.MOD_ID, "unknown_plugin");
+        return new ResourceLocation(ModInfo.MOD_ID, "unknown_plugin");
         //?} else {
-        /*return ResourceLocation.fromNamespaceAndPath(JeiOptimize.MOD_ID, "unknown_plugin");
+        /*return ResourceLocation.fromNamespaceAndPath(ModInfo.MOD_ID, "unknown_plugin");
         *///?}
     }
 }

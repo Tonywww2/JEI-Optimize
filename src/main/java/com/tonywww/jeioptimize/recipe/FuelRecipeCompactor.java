@@ -1,7 +1,7 @@
 package com.tonywww.jeioptimize.recipe;
 
-import com.tonywww.jeioptimize.JeiOptimize;
 import com.tonywww.jeioptimize.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.ModInfo;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.recipe.vanilla.IJeiFuelingRecipe;
@@ -71,7 +71,7 @@ public final class FuelRecipeCompactor {
                 compacted.add(new FuelingRecipe(inputs, entry.getKey()));
             }
 
-            JeiOptimize.LOGGER.debug(
+            ModInfo.LOGGER.debug(
                 "JEI Optimize compacted fuel recipes from {} pages / {} inputs to {} pages / {} unique inputs",
                 recipes.size(),
                 originalInputCount,
@@ -80,7 +80,7 @@ public final class FuelRecipeCompactor {
             );
             return List.copyOf(compacted);
         } catch (RuntimeException | LinkageError error) {
-            JeiOptimize.LOGGER.warn("Could not compact JEI fuel recipes; keeping the original recipes", error);
+            ModInfo.LOGGER.warn("Could not compact JEI fuel recipes; keeping the original recipes", error);
             return recipes;
         }
     }

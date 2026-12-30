@@ -1,6 +1,6 @@
 package com.tonywww.jeioptimize.integration;
 
-import com.tonywww.jeioptimize.JeiOptimize;
+import com.tonywww.jeioptimize.core.ModInfo;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 public final class MineColoniesJeiToolScanCache {
-    private static final Logger LOGGER = LogManager.getLogger(JeiOptimize.MOD_ID);
+    private static final Logger LOGGER = LogManager.getLogger(ModInfo.MOD_ID);
     private static final ThreadLocal<State> CURRENT = new ThreadLocal<>();
     private static final String CUSTOM_TOOL_TYPE_CLASS =
         "steve_gall.minecolonies_tweaks.api.common.tool.CustomToolType";

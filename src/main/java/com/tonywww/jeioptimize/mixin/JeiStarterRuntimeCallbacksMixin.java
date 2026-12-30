@@ -2,7 +2,6 @@ package com.tonywww.jeioptimize.mixin;
 
 import com.tonywww.jeioptimize.runtime.JeiOptExecutors;
 import com.tonywww.jeioptimize.runtime.JeiOptRuntimePublication;
-import com.tonywww.jeioptimize.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.runtime.JeiOptStartupProgressState;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.library.load.PluginCaller;
@@ -18,7 +17,7 @@ import java.util.function.Consumer;
 @Mixin(targets = "mezz.jei.library.startup.JeiStarter", remap = false)
 public abstract class JeiStarterRuntimeCallbacksMixin {
     @Redirect(
-        method = "start",
+        method = "start()V",
         at = @At(
             value = "INVOKE",
             target = "Lmezz/jei/library/load/PluginCaller;callOnPlugins(Ljava/lang/String;Ljava/util/List;Ljava/util/function/Consumer;)V"
@@ -31,7 +30,7 @@ public abstract class JeiStarterRuntimeCallbacksMixin {
     ) {
         Runnable callPlugins = () -> PluginCaller.callOnPlugins(title, plugins, callback);
         if (JeiOptExecutors.isJeiStartThread() && "Sending Runtime".equals(title)) {
-            long generation = JeiOptRuntimeState.currentGeneration();
+            long generation = JeiOptExecutors.currentJeiStartGeneration();
             JeiOptExecutors.awaitJeiStartTask(JeiOptStartupProgressState.publicationFuture(generation));
             JeiOptRuntimePublication.deferCallbacks(generation, callPlugins);
         } else {

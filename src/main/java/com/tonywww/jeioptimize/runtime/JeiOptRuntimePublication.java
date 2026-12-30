@@ -1,47 +1,66 @@
 package com.tonywww.jeioptimize.runtime;
 
+import com.tonywww.jeioptimize.core.ModInfo;
+import com.tonywww.jeioptimize.instrumentation.JeiOptStartupDiagnostics;
+
 import java.util.Objects;
 
 public final class JeiOptRuntimePublication {
-    private static final ThreadLocal<PendingCallbacks> PENDING_CALLBACKS = new ThreadLocal<>();
-
-    private JeiOptRuntimePublication() {
-    }
+    private JeiOptRuntimePublication() {}
 
     public static void deferCallbacks(long generation, Runnable callbacks) {
-        Objects.requireNonNull(callbacks, "callbacks");
-        if (!JeiOptExecutors.isJeiStartThread()) {
-            throw new IllegalStateException("Only the JEI startup thread may defer runtime callbacks");
-        }
-        if (PENDING_CALLBACKS.get() != null) {
+        var actions = JeiOptExecutors.startActions();
+        JeiOptExecutors.checkJeiStartGeneration(generation);
+        if (actions.callbacks != null) {
             throw new IllegalStateException("JEI runtime callbacks are already pending publication");
         }
-        PENDING_CALLBACKS.set(new PendingCallbacks(generation, callbacks));
+        actions.callbacks = Objects.requireNonNull(callbacks, "callbacks");
+    }
+
+    /** Modern JEI installs the runtime and marks the starter running at two separate call sites. */
+    public static void deferInstallation(Runnable install) {
+        var actions = JeiOptExecutors.startActions();
+        if (actions.callbacks == null || actions.install != null) {
+            throw new IllegalStateException("Unexpected JEI runtime installation order");
+        }
+        actions.install = Objects.requireNonNull(install, "install");
+    }
+
+    public static void publishDeferredInstallation() {
+        Runnable install = JeiOptExecutors.startActions().install;
+        if (install == null) {
+            throw new IllegalStateException("JEI runtime publication was not captured");
+        }
+        runCallbacksAndPublish(install);
     }
 
     public static void runCallbacksAndPublish(Runnable publication) {
         Objects.requireNonNull(publication, "publication");
+        if (!JeiOptExecutors.isJeiStartThread()) {
+            JeiOptExecutors.runOnMainThreadAndWait(publication);
+            return;
+        }
         JeiOptFilterBootstrap.awaitBuilds();
-        PendingCallbacks pending = PENDING_CALLBACKS.get();
-        PENDING_CALLBACKS.remove();
+        long generation = JeiOptExecutors.currentJeiStartGeneration();
+        var actions = JeiOptExecutors.startActions();
+        Runnable callbacks = actions.callbacks;
+        actions.clear();
+        if (callbacks == null) {
+            throw new IllegalStateException("JEI runtime callbacks were not captured");
+        }
         JeiOptExecutors.runOnMainThreadAndWait(() -> {
-            if (pending != null) {
-                int refreshed = JeiOptUiRefreshBatch.runAndPublish(pending.callbacks(), publication,
-                    () -> JeiOptRuntimeState.isCurrent(pending.generation()));
-                JeiOptExecutors.checkJeiStartGeneration(pending.generation());
-                com.tonywww.jeioptimize.JeiOptimize.LOGGER.info(
-                    "JEI startup layout notifications coalesced: generation={}, refreshedGrids={}", pending.generation(), refreshed);
-            } else {
-                publication.run();
-            }
-            JeiOptFilterBootstrap.runtimePublished();
+            int refreshed = JeiOptUiRefreshBatch.runAndPublish(callbacks, publication,
+                () -> JeiOptRuntimeState.isCurrent(generation));
+            JeiOptExecutors.checkJeiStartGeneration(generation);
+            ModInfo.LOGGER.info("JEI startup layout notifications coalesced: generation={}, refreshedGrids={}",
+                generation, refreshed);
+            JeiOptStartupDiagnostics.runtimePublished();
         });
     }
 
     public static void clearPendingCallbacks() {
-        PENDING_CALLBACKS.remove();
-    }
-
-    private record PendingCallbacks(long generation, Runnable callbacks) {
+        if (JeiOptExecutors.isJeiStartThread()) {
+            JeiOptExecutors.startActions().clear();
+        }
     }
 }
