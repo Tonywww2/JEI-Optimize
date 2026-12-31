@@ -1,5 +1,6 @@
 package com.tonywww.jeioptimize.platform.index.client;
 
+import com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.core.index.TextPostings;
 
 import java.lang.invoke.MethodHandle;
@@ -18,9 +19,8 @@ public final class TooltipSearchBackend {
     /** Null unless equal texts share one tree entry. */
     private final TextPostings postings;
 
-    /** Text sharing is an experiment: {@code -Djet.tooltipTextDedup=true} turns it on for one run. */
     public TooltipSearchBackend(boolean modern) throws ReflectiveOperationException {
-        this(modern, Boolean.getBoolean("jet.tooltipTextDedup"));
+        this(modern, JeiOptCompatibilityState.shareTooltipTexts());
     }
 
     TooltipSearchBackend(boolean modern, boolean shareTexts) throws ReflectiveOperationException {

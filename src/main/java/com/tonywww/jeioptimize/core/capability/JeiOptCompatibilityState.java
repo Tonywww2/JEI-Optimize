@@ -63,6 +63,11 @@ public final class JeiOptCompatibilityState {
         tooltip = new Tooltip(prefix, trimStrings);
     }
 
+    /** On unless {@code -Djet.tooltipTextDedup=false} is set. */
+    public static boolean shareTooltipTexts() {
+        return !"false".equalsIgnoreCase(System.getProperty("jet.tooltipTextDedup"));
+    }
+
     /** The prefix whose native index stores equal texts once, or 0. JEI uses 0 for the search without a prefix. */
     public static char sharedTextPrefix() {
         return sharedTextPrefix;

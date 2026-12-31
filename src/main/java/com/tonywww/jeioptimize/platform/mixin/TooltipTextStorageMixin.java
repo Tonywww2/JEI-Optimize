@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 //?}
 
 /**
- * Experiment, applied only with {@code -Djet.tooltipTextDedup=true}. JEI writes this tree on the client thread.
+ * Stores equal tooltip texts once. JEI writes this tree on the client thread. Trees of other mods are left alone.
  * With tooltipSearchIndex on, the background index shares the texts itself and expects JEI's own empty tree here.
  */
 @Pseudo

@@ -1,0 +1,6 @@
+pack,jei,jet,setup,tooltip_storage,ingredients,tooltip_writes,distinct_texts,sidebar_ms,result_counts
+atm11,29.43.0.106,new default,tooltipSearchIndex and tooltipSearchMetrics on,background index with sharing,43305,284114,9166,49636,32387 445 641 29 298 77 2589 0 200 27925 0 285
+sdbf,15.74.0.228,new default,SimpleLogin removed and hideJREMI off,JEI Lucene,28356,,,52697,25337 929 892 31 242 17 2335 0 70 7913 0 317
+sdbf,15.74.0.228,0.15.1,same copy,JEI Lucene,28356,,,54072,25337 929 892 31 242 17 2335 0 70 7913 0 317
+sf,19.27.0.340,new default,as installed,Just Enough Characters tree,9239,72393,,9147,6061 56 288 8 32 65 772 0 5 5090 0 40
+sf,19.27.0.340,new default,Just Enough Characters removed and text recorder,SharedTextStorage,9239,72393,5879,7554,6061 56 288 8 32 65 772 0 5 5090 0 40

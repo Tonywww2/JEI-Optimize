@@ -154,7 +154,7 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                 readTarget("mezz.jei.common.config.IClientConfig"), readTarget("mezz.jei.common.config.sorting.MappedSortingConfig"));
         }
         if ((MIXIN_PACKAGE + "TooltipTextStorageMixin").equals(mixinClassName)) {
-            ClassNode parser = Boolean.getBoolean("jet.tooltipTextDedup")
+            ClassNode parser = JeiOptCompatibilityState.shareTooltipTexts()
                 && hasTextStorage(readTarget(targetClassName), readTarget("mezz.jei.core.search.ISearchStorage"))
                 ? readTarget("mezz.jei.gui.search.ElementPrefixParser") : null;
             char prefix = parser == null ? 0 : detectTooltipPrefix(parser);

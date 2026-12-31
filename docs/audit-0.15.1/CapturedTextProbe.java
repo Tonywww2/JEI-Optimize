@@ -68,6 +68,8 @@ public final class CapturedTextProbe {
                 throw new AssertionError("Results differ for " + token);
             }
         }
+        Arrays.fill(built, null);
+        used();
         System.out.println("storage,writes,median_ms,min_ms,query_us,retained_MiB");
         for (int variant = 0; variant < 2; variant++) {
             Arrays.sort(writes[variant]);
