@@ -92,7 +92,7 @@ public final class CapturedTextProbe {
     }
 
     private static ISearchStorage<Object> create(boolean shared) {
-        return shared ? new SharedTextStorage<>() : new GeneralizedSuffixTree<>();
+        return shared ? new SharedTextStorage<>(new GeneralizedSuffixTree<>()) : new GeneralizedSuffixTree<>();
     }
 
     private static void fill(ISearchStorage<Object> storage) {

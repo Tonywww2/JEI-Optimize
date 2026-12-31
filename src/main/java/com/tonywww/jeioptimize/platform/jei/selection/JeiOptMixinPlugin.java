@@ -157,9 +157,13 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             ClassNode parser = JeiOptCompatibilityState.shareTooltipTexts()
                 && hasTextStorage(readTarget(targetClassName), readTarget("mezz.jei.core.search.ISearchStorage"))
                 ? readTarget("mezz.jei.gui.search.ElementPrefixParser") : null;
-            char prefix = parser == null ? 0 : detectTooltipPrefix(parser);
-            JeiOptCompatibilityState.setSharedTextPrefix(prefix);
-            return prefix != 0;
+            return parser != null && shareTextPrefix(parser);
+        }
+        if ((MIXIN_PACKAGE + "TooltipTextBuilderMixin").equals(mixinClassName)) {
+            ClassNode parser = JeiOptCompatibilityState.shareTooltipTexts()
+                && hasTextStorageBuilder(readTarget(targetClassName), readTarget("mezz.jei.api.search.ISearchStorage"))
+                ? readTarget("mezz.jei.gui.search.ElementPrefixParser") : null;
+            return parser != null && shareTextPrefix(parser);
         }
         if (mixinClassName.equals(MIXIN_PACKAGE + "accessor.JeiRuntimeAccessor")) {
             return hasRuntimeAccessContract(readTarget(targetClassName));
@@ -452,11 +456,26 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
                 .isPresentIn(sorting);
     }
 
-    /** A storage interface with more to implement than SharedTextStorage does is left alone. */
+    private static boolean shareTextPrefix(ClassNode parser) {
+        char prefix = detectTooltipPrefix(parser);
+        JeiOptCompatibilityState.setSharedTextPrefix(prefix);
+        return prefix != 0;
+    }
+
     static boolean hasTextStorage(ClassNode prefixInfo, ClassNode storage) {
-        return prefixInfo != null && storage != null
-            && Requirement.method("", "createStorage", "()Lmezz/jei/core/search/ISearchStorage;").isPresentIn(prefixInfo)
-            && storage.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) != 0)
+        return prefixInfo != null && storage != null && hasOnlySharedMethods(storage)
+            && Requirement.method("", "createStorage", "()Lmezz/jei/core/search/ISearchStorage;").isPresentIn(prefixInfo);
+    }
+
+    static boolean hasTextStorageBuilder(ClassNode prefixInfo, ClassNode storage) {
+        return prefixInfo != null && storage != null && hasOnlySharedMethods(storage)
+            && Requirement.method("", "createStorageBuilder", "()Lmezz/jei/api/search/ISearchStorageBuilder;")
+                .isPresentIn(prefixInfo);
+    }
+
+    /** A storage interface with more to implement than SharedTextStorage does is left alone. */
+    private static boolean hasOnlySharedMethods(ClassNode storage) {
+        return storage.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) != 0)
                 .map(method -> method.name + method.desc).collect(Collectors.toSet()).equals(Set.of(
                     "put(Ljava/lang/String;Ljava/lang/Object;)V", "statistics()Ljava/lang/String;",
                     "getSearchResults(Ljava/lang/String;Ljava/util/function/Consumer;)V",

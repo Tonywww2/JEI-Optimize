@@ -90,6 +90,7 @@
     "TooltipBenchmarkOverlayMixin",
     "ListElementInfoTooltipCaptureMixin",
     "TooltipResourceReloadMixin",
+    "TooltipTextBuilderMixin",
     "TooltipTextStorageMixin",
     "accessor.ElementSearchTooltipAccessor",
     "ClientDisconnectHookMixin",

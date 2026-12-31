@@ -11,7 +11,8 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Each distinct tooltip text is now stored once in the search index. In ATM9 this cut about
   1.5 seconds of client thread work and 60 MiB of memory. It applies to JEI 15.20, 19.25 and
   19.27, and to the optional `tooltipSearchIndex`. Search results are unchanged.
-  Search storage replaced by other mods, such as Just Enough Characters, is left alone.
+  The pinyin search storage of Just Enough Characters is covered too, also with JEI 15.48+, 19.42+
+  and 29.43+. Storages of other mods are left alone.
 
 ### Configuration
 

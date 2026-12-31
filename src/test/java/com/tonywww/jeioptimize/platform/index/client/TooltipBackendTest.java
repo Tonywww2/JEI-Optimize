@@ -82,7 +82,7 @@ public final class TooltipBackendTest {
     //? if <26.1 {
     /** The storage for JEI's own search, which is searched and extended in any order. */
     private static void checkSharedStorage() {
-        var shared = new SharedTextStorage<Object>();
+        var shared = new SharedTextStorage<Object>(new mezz.jei.core.search.suffixtree.GeneralizedSuffixTree<>());
         var plain = new mezz.jei.core.search.suffixtree.GeneralizedSuffixTree<Object>();
         Random random = new Random(4096);
         String[] words = {"logs", "log", "minecraft:logs", "forge:logs", "Aa", "BB", "\u4e2d\u6587", "\ud83d\ude00", " ", ""};
@@ -100,7 +100,7 @@ public final class TooltipBackendTest {
                 }
             }
         }
-        var small = new SharedTextStorage<String>();
+        var small = new SharedTextStorage<String>(new mezz.jei.core.search.suffixtree.GeneralizedSuffixTree<>());
         small.put("minecraft:logs", "oak");
         small.put("forge:logs", "oak");
         small.put("forge:logs", "modded");
