@@ -4,3 +4,7 @@ sdbf,15.74.0.228,new default,SimpleLogin removed and hideJREMI off,Just Enough C
 sdbf,15.74.0.228,0.15.1,same copy,Just Enough Characters storage,28356,,,54072,25337 929 892 31 242 17 2335 0 70 7913 0 317
 sf,19.27.0.340,new default,as installed,Just Enough Characters tree,9239,72393,,9147,6061 56 288 8 32 65 772 0 5 5090 0 40
 sf,19.27.0.340,new default,Just Enough Characters removed and text recorder,SharedTextStorage,9239,72393,5879,7554,6061 56 288 8 32 65 772 0 5 5090 0 40
+sdbf,15.74.0.228,new default without pinyin sharing,en_us with text recorder,Just Enough Characters storage,28356,44197,8932,56567,25337 929 892 31 242 17 2335 0 70 7913 0 317
+sdbf,15.74.0.228,pinyin sharing,en_us with text recorder,Just Enough Characters storage with sharing,28356,44197,8932,50711,25337 929 892 31 242 17 2335 0 70 7913 0 317
+sdbf,15.74.0.228,sharing off,zh_cn with text recorder,Just Enough Characters storage,28356,44350,8954,48731,25337 20 1 1 7 1 2335 0 3 6469 0 10
+sf,19.27.0.340,pinyin sharing,as installed with text recorder,Just Enough Characters tree with sharing,9239,72403,5880,8998,6061 56 288 8 32 65 772 0 5 5090 0 40
