@@ -1,0 +1,4 @@
+run,sharing,tooltip_writes,distinct_texts,tooltip_write_ms,name_write_ms,extract_batches,extract_work_ms,extract_gaps_ms,extract_wall_ms,sidebar_ms,iron_results,query_digests_equal_to_run_1
+1,off,828215,,1866.1,768.8,1475,15171.6,58005.4,73355,134435,2251,
+2,on,828584,15325,334.8,823.6,1240,12599.2,48860.8,61657,121330,2252,3 of 12
+3,on with text recorder,827744,15331,,,,,,64229,124809,2251,

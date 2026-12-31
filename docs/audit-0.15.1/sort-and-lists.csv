@@ -1,0 +1,25 @@
+elements,state,variant,median_ms,min_ms,max_ms
+89119,warm,native,107.052,103.580,
+89119,warm,keys,4.871,4.562,
+89119,warm,saved-native,60.482,57.713,
+89119,warm,saved-keys,5.112,4.762,
+5000,warm,native,11.984,10.696,
+5000,warm,keys,3.029,2.738,
+5000,warm,saved-native,4.283,3.559,
+5000,warm,saved-keys,3.372,2.984,
+89119,warm,native mod+name,543.009,501.664,
+89119,warm,keys mod+name,14.887,13.185,
+89119,cold,native,142.311,138.548,152.205
+89119,cold,saved-keys,55.216,53.598,62.160
+89119,cold,keys,73.386,69.796,92.496
+89119,cold,saved-native,100.400,96.513,104.762
+5000,cold,saved-keys,32.847,29.288,35.514
+5000,cold,native,37.809,36.379,39.771
+5000,cold,keys,37.216,32.270,47.916
+5000,cold,saved-native,28.291,27.156,38.145
+712952,warm,list loop,12.864,11.992,
+712952,warm,list template,33.158,31.740,
+712952,warm,list flat,6.368,5.978,
+712952,cold,list template,68.297,57.063,73.080
+712952,cold,list flat,14.023,13.695,15.266
+712952,cold,list loop,24.763,23.341,28.183

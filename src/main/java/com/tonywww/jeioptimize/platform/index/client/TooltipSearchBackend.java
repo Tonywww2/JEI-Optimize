@@ -1,5 +1,7 @@
 package com.tonywww.jeioptimize.platform.index.client;
 
+import com.tonywww.jeioptimize.core.index.TextPostings;
+
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -13,8 +15,16 @@ public final class TooltipSearchBackend {
     private final MethodHandle put;
     private final MethodHandle query;
     private final ArrayList<Integer> ordinals = new ArrayList<>();
+    /** Null unless equal texts share one tree entry. */
+    private final TextPostings postings;
 
+    /** Text sharing is an experiment: {@code -Djet.tooltipTextDedup=true} turns it on for one run. */
     public TooltipSearchBackend(boolean modern) throws ReflectiveOperationException {
+        this(modern, Boolean.getBoolean("jet.tooltipTextDedup"));
+    }
+
+    TooltipSearchBackend(boolean modern, boolean shareTexts) throws ReflectiveOperationException {
+        postings = shareTexts ? new TextPostings(this::putNative) : null;
         String name = modern ? "mezz.jei.common.search.GeneralizedSuffixTreeSearchStorage"
             : "mezz.jei.core.search.suffixtree.GeneralizedSuffixTree";
         Class<?> type = Class.forName(name);
@@ -29,6 +39,21 @@ public final class TooltipSearchBackend {
     }
 
     public void put(String text, int ordinal) {
+        if (postings == null) {
+            putNative(text, ordinal);
+        } else {
+            postings.add(ordinal, text);
+        }
+    }
+
+    /** Ends the build. Later calls do nothing. A shared-text index can be searched only after this. */
+    public void freeze() {
+        if (postings != null) {
+            postings.freeze();
+        }
+    }
+
+    private void putNative(String text, int ordinal) {
         while (ordinals.size() <= ordinal) {
             ordinals.add(Integer.valueOf(ordinals.size()));
         }
@@ -50,7 +75,12 @@ public final class TooltipSearchBackend {
         } catch (Throwable failure) {
             throw propagate(failure);
         }
-        return result;
+        return postings == null ? result : postings.expand(result);
+    }
+
+    /** What text sharing saved, or an empty string when it is off. */
+    public String sharing() {
+        return postings == null ? "" : ", tooltipTexts=" + postings.texts() + "/" + postings.links();
     }
 
     static RuntimeException propagate(Throwable failure) {

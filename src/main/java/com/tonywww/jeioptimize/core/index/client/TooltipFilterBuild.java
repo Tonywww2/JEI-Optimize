@@ -193,6 +193,7 @@ public final class TooltipFilterBuild {
                 return false;
             }
             pipeline.completion().join();
+            backend.freeze();
             if (JeiOptFeatureFlags.tooltipSearchMetrics()) {
                 validating = true;
                 reference = nativeFactory.get();
@@ -322,8 +323,10 @@ public final class TooltipFilterBuild {
         }
         try {
             IElementSearch addedOnly = nativeFactory.get();
+            TooltipSearchBackend empty = new TooltipSearchBackend(adapter.modern());
+            empty.freeze();
             TooltipAwareElementSearch addedWrapper = new TooltipAwareElementSearch(addedOnly, adapter,
-                List.of(), new TooltipSearchBackend(adapter.modern()));
+                List.of(), empty);
             IListElementInfo<?> info = infos.get(0);
             addMeasured(addedWrapper, info, TooltipCaptureContext.replay(info, 0, cache.get(0)), true);
             if (!addedWrapper.getAllIngredients().contains(info.getElement())) {
@@ -392,18 +395,19 @@ public final class TooltipFilterBuild {
         long cacheBytes = cache.weight();
         long peakCharacters = Math.max(producer.peakCharacters(), metrics.peakCharacters());
         long peakBytes = Math.max(producer.peakBytes(), metrics.peakBytes());
+        String sharing = backend == null ? "" : backend.sharing();
         release();
         completion.complete(search);
         maxTickNanos = Math.max(maxTickNanos, System.nanoTime() - stepStarted);
         ModInfo.LOGGER.info(
-            "JEI tooltip index ready: generation={}, ingredients={}, extracted={}, ticks={}, nativeFallback={}, cacheHits={}, cacheBytes={}, clientAddMs={}, maxElementMs={}, maxBuildStepMs={}, totalMs={}, getterCalls={}, getterMs={}, maxGetterMs={}, workerMs={}, batches={}, consumedBatches={}, peakQueuedBatches={}, peakPendingChars={}, peakPendingBytes={}, queueFullYields={}, waitingTicks={}, maxElementsPerTick={}, referenceAddMs={}",
+            "JEI tooltip index ready: generation={}, ingredients={}, extracted={}, ticks={}, nativeFallback={}, cacheHits={}, cacheBytes={}, clientAddMs={}, maxElementMs={}, maxBuildStepMs={}, totalMs={}, getterCalls={}, getterMs={}, maxGetterMs={}, workerMs={}, batches={}, consumedBatches={}, peakQueuedBatches={}, peakPendingChars={}, peakPendingBytes={}, queueFullYields={}, waitingTicks={}, maxElementsPerTick={}, referenceAddMs={}{}",
             generation, ingredientCount, extracted, ticks, fallback, cacheHits, cacheBytes,
             extractionNanos / 1_000_000L, maxCallbackNanos / 1_000_000L, maxTickNanos / 1_000_000L,
             (System.nanoTime() - started) / 1_000_000L,
             getterCalls, getterNanos / 1_000_000L, maxGetterNanos / 1_000_000L,
             metrics.workerNanos() / 1_000_000L, metrics.submitted(), metrics.consumed(), metrics.peakQueued(),
             peakCharacters, peakBytes,
-            backpressureYields, waitingTicks, maxElementsPerTick, referenceAddNanos / 1_000_000L
+            backpressureYields, waitingTicks, maxElementsPerTick, referenceAddNanos / 1_000_000L, sharing
         );
     }
 

@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static com.tonywww.jeioptimize.platform.jei.selection.FilterMixinContracts.*;
 import static com.tonywww.jeioptimize.platform.jei.selection.MixinFeatureGroups.*;
@@ -147,6 +148,18 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             *///?} else {
             return false;
             //?}
+        }
+        if ((MIXIN_PACKAGE + "IngredientSortKeysMixin").equals(mixinClassName)) {
+            return Boolean.getBoolean("jet.integerSortKeys") && hasTextSortingConfig(readTarget(targetClassName),
+                readTarget("mezz.jei.common.config.IClientConfig"), readTarget("mezz.jei.common.config.sorting.MappedSortingConfig"));
+        }
+        if ((MIXIN_PACKAGE + "TooltipTextStorageMixin").equals(mixinClassName)) {
+            ClassNode parser = Boolean.getBoolean("jet.tooltipTextDedup")
+                && hasTextStorage(readTarget(targetClassName), readTarget("mezz.jei.core.search.ISearchStorage"))
+                ? readTarget("mezz.jei.gui.search.ElementPrefixParser") : null;
+            char prefix = parser == null ? 0 : detectTooltipPrefix(parser);
+            JeiOptCompatibilityState.setSharedTextPrefix(prefix);
+            return prefix != 0;
         }
         if (mixinClassName.equals(MIXIN_PACKAGE + "accessor.JeiRuntimeAccessor")) {
             return hasRuntimeAccessContract(readTarget(targetClassName));
@@ -427,6 +440,27 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             }
         }
         return false;
+    }
+
+    static boolean hasTextSortingConfig(ClassNode sorter, ClassNode clientConfig, ClassNode sorting) {
+        return sorter != null && clientConfig != null && sorting != null
+            && Requirement.method("", "sortIngredients", "(Lmezz/jei/common/config/IClientConfig;"
+                + "Lmezz/jei/gui/config/ModNameSortingConfig;Lmezz/jei/gui/config/IngredientTypeSortingConfig;"
+                + "Lmezz/jei/api/runtime/IIngredientManager;Ljava/util/List;)Ljava/util/Comparator;").isPresentIn(sorter)
+            && Requirement.method("", "getIngredientSorterStages", "()Ljava/util/List;").isPresentIn(clientConfig)
+            && Requirement.method("", "getComparatorFromMappedValues", "(Ljava/util/Collection;)Ljava/util/Comparator;")
+                .isPresentIn(sorting);
+    }
+
+    /** A storage interface with more to implement than SharedTextStorage does is left alone. */
+    static boolean hasTextStorage(ClassNode prefixInfo, ClassNode storage) {
+        return prefixInfo != null && storage != null
+            && Requirement.method("", "createStorage", "()Lmezz/jei/core/search/ISearchStorage;").isPresentIn(prefixInfo)
+            && storage.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) != 0)
+                .map(method -> method.name + method.desc).collect(Collectors.toSet()).equals(Set.of(
+                    "put(Ljava/lang/String;Ljava/lang/Object;)V", "statistics()Ljava/lang/String;",
+                    "getSearchResults(Ljava/lang/String;Ljava/util/function/Consumer;)V",
+                    "getAllElements(Ljava/util/function/Consumer;)V"));
     }
 
     private static boolean hasTooltipGetter(ClassNode target) {

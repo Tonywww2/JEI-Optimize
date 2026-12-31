@@ -1,0 +1,20 @@
+case,expected,comparator_check,key_check
+unchanged,reused,reused,reused
+last two swapped,rejected,rejected,rejected
+equal keys unchanged,reused,reused,reused
+equal keys reordered,rejected,rejected,rejected
+missing translation added,rejected,rejected,rejected
+other server, same count,rejected,rejected,rejected
+random plugin order,rejected,rejected,rejected
+one element removed,rejected,rejected,rejected
+truncated,rejected,rejected,rejected
+empty file,rejected,rejected,rejected
+flipped bit,rejected,rejected,rejected
+unknown version,rejected,rejected,rejected
+overflowing length,rejected,rejected,rejected
+valid checksum, repeated position,rejected,rejected,rejected
+valid checksum, position out of range,rejected,rejected,rejected
+valid checksum, wrong order,rejected,rejected,rejected
+reload during validation,rejected,rejected,rejected
+random edits,2000 files,reused unchanged 966,wrong reuse 0 required
+wrong=0

@@ -144,6 +144,7 @@ val tooltipTests = listOf(
     "platform.recipe.TooltipUidCompatibilityTest",
     "core.runtime.TooltipCaptureContextTest",
     "core.index.TooltipSearchIndexTest",
+    "core.index.TooltipSortKeysTest",
     "platform.jei.selection.TooltipAbiTest"
 ).map { testClass ->
     tasks.register<JavaExec>("run" + testClass.substringAfterLast('.')) {

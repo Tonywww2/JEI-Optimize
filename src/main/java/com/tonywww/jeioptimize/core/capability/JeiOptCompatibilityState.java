@@ -16,6 +16,7 @@ public final class JeiOptCompatibilityState {
     private static volatile boolean deferredVisibilitySupported;
     private record Tooltip(char prefix, boolean trimStrings) {}
     private static volatile Tooltip tooltip = new Tooltip((char) 0, false);
+    private static volatile char sharedTextPrefix;
 
     private JeiOptCompatibilityState() {
     }
@@ -60,5 +61,14 @@ public final class JeiOptCompatibilityState {
 
     public static void setTooltipContract(char prefix, boolean trimStrings) {
         tooltip = new Tooltip(prefix, trimStrings);
+    }
+
+    /** The prefix whose native index stores equal texts once, or 0. JEI uses 0 for the search without a prefix. */
+    public static char sharedTextPrefix() {
+        return sharedTextPrefix;
+    }
+
+    public static void setSharedTextPrefix(char prefix) {
+        sharedTextPrefix = prefix;
     }
 }
