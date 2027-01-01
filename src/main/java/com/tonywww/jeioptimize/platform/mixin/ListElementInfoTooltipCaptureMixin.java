@@ -35,6 +35,7 @@ public abstract class ListElementInfoTooltipCaptureMixin {
             var replay = TooltipCaptureContext.replayStrings(this);
             if (replay != null && Minecraft.getInstance().isSameThread()) {
                 callback.setReturnValue(new java.util.LinkedHashSet<>(replay));
+                if (StartupProfile.ENABLED) TooltipUseProfile.endGetter();
             } else {
                 TooltipCaptureContext.beginGetter(this);
             }
@@ -48,6 +49,9 @@ public abstract class ListElementInfoTooltipCaptureMixin {
     private void jeiopt$captureTooltip(
         CallbackInfoReturnable<Set<String>> callback
     ) {
+        if (StartupProfile.ENABLED) {
+            TooltipUseProfile.endGetter();
+        }
         TooltipCaptureContext.endGetter(this);
         if ((JeiOptFeatureFlags.tooltipSearchMetrics() || JeiOptFeatureFlags.tooltipSearchIndex())
             && TooltipCaptureContext.isCapturing(this)) {

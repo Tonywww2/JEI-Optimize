@@ -10,6 +10,8 @@ public final class RepresentativeItemLimiter {
     private final int limitPerGroup;
     private final Map<Object, GroupSelection> groups = new IdentityHashMap<>();
     private int consideredCount;
+    private Object lastKey;
+    private GroupSelection lastGroup;
 
     public RepresentativeItemLimiter(int limitPerGroup) {
         this.limitPerGroup = Math.max(1, limitPerGroup);
@@ -24,8 +26,12 @@ public final class RepresentativeItemLimiter {
             return true;
         }
         consideredCount++;
-        return groups.computeIfAbsent(groupKey, ignored -> new GroupSelection())
-            .shouldKeep(itemKey, familyItemKey, limitPerGroup);
+        // JEI generates all compatible stacks for an enchantment consecutively.
+        if (groupKey != lastKey) {
+            lastGroup = groups.computeIfAbsent(groupKey, ignored -> new GroupSelection());
+            lastKey = groupKey;
+        }
+        return lastGroup.shouldKeep(itemKey, familyItemKey, limitPerGroup);
     }
 
     public int groupCount() {
@@ -43,15 +49,14 @@ public final class RepresentativeItemLimiter {
     static String familyKey(String itemKey) {
         String normalized = itemKey.toLowerCase(Locale.ROOT);
         int metadataStart = firstPositive(normalized.indexOf('{'), normalized.indexOf('['));
-        if (metadataStart >= 0) {
-            normalized = normalized.substring(0, metadataStart);
+        int end = metadataStart < 0 ? normalized.length() : metadataStart;
+        int namespace = normalized.indexOf(':');
+        int start = namespace >= 0 && namespace < end ? namespace + 1 : 0;
+        int separator = Math.max(normalized.lastIndexOf('/', end - 1), normalized.lastIndexOf('_', end - 1));
+        if (separator >= start && separator + 1 < end) {
+            start = separator + 1;
         }
-        int namespaceSeparator = normalized.indexOf(':');
-        String path = namespaceSeparator >= 0 ? normalized.substring(namespaceSeparator + 1) : normalized;
-        int familySeparator = Math.max(path.lastIndexOf('/'), path.lastIndexOf('_'));
-        return familySeparator >= 0 && familySeparator + 1 < path.length()
-            ? path.substring(familySeparator + 1)
-            : path;
+        return normalized.substring(start, end);
     }
 
     private static int firstPositive(int first, int second) {

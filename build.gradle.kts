@@ -156,6 +156,13 @@ tasks {
             "mixinCompat" to "JAVA_$javaVersion",
         )
         inputs.properties(props)
+        inputs.property("legacyMixinRefmap", loader == ModPlatform.FORGE)
+        if (loader == ModPlatform.NEOFORGE) {
+            // Loom remaps NeoForge hooks directly. Only the Forge node generates a legacy refmap.
+            filesMatching("$modId.mixins.json") {
+                filter { line -> if (line.trim().startsWith("\"refmap\"")) "" else line }
+            }
+        }
         filesMatching(listOf("META-INF/mods.toml", "META-INF/neoforge.mods.toml", "pack.mcmeta", "$modId.mixins.json")) {
             expand(props)
         }
@@ -219,6 +226,12 @@ val tooltipTests = listOf(
         } else if (testClass == "platform.jei.selection.TooltipAbiTest") {
             dependsOn("runTooltipArchitectureTest")
             classpath(rootProject.file("src/test/resources"))
+            if (loader == ModPlatform.NEOFORGE) {
+                // Loom can qualify bare Mixin selectors against the compile-time JEI during remap.
+                val remapped = tasks.named<net.fabricmc.loom.task.RemapJarTask>("remapJar").flatMap { it.archiveFile }
+                inputs.file(remapped)
+                doFirst { systemProperty("jet.abi.remappedJar", remapped.get().asFile.absolutePath) }
+            }
         }
         if (testClass == "compat.minecolonies.TooltipMineColoniesAttributesTest" && loader == ModPlatform.FORGE) {
             args("--native-attributes")

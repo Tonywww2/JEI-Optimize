@@ -10,7 +10,64 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 public final class TooltipBuildGateTest {
+    private static void verifySlices() {
+        var stopped = new StringBuilder();
+        JeiOptRuntimePublication.beginDelivery(4, () -> {
+            check(JeiOptRuntimePublication.unwinding(), "partial teardown only");
+            stopped.append("stop");
+            JeiOptRuntimePublication.cancelDelivery(4);
+        });
+        JeiOptRuntimePublication.cancelDelivery(3);
+        check(stopped.isEmpty(), "old stop cannot cancel replacement");
+        JeiOptRuntimePublication.cancelDelivery(4);
+        JeiOptRuntimePublication.cancelDelivery(4);
+        JeiOptRuntimePublication.beginDelivery(5, () -> stopped.append("duplicate"));
+        JeiOptRuntimePublication.installed(5);
+        JeiOptRuntimePublication.cancelDelivery(5);
+        check("stop".contentEquals(stopped) && !JeiOptRuntimePublication.unwinding(), "stop once before installation");
+        var batch = new JeiOptUiRefreshBatch();
+        var order = new StringBuilder();
+        Object grid = new Object();
+        var plugins = List.of("a", "b", "c");
+        for (int i = 0; i < plugins.size(); i++) {
+            var remaining = plugins.subList(i, plugins.size());
+            batch.within(() -> {
+                int count = RuntimePluginSlice.dispatch(remaining, group -> {
+                    var iterator = ((RuntimePluginSlice<?>) group).limit(group.iterator());
+                    while (iterator.hasNext()) {
+                        order.append(iterator.next());
+                        JeiOptUiRefreshBatch.defer(grid, () -> order.append("!"));
+                    }
+                }, () -> false);
+                check(count == 1, "one callback when out of budget");
+            });
+            check(!JeiOptUiRefreshBatch.defer(grid, () -> {}), "no capture between frames");
+        }
+        check(RuntimePluginSlice.dispatch(plugins, group -> group.forEach(order::append), () -> false) == 3,
+            "no replay if the caller bypasses the mixin");
+        check(batch.flush(() -> true) == 1 && "abcabc!".contentEquals(order), "ordered callbacks and one refresh");
+    }
+
     public static void main(String[] arguments) {
+        var snapshot = new String[]{"c", "a", "b"};
+        long[] keys = {1, 2, 0};
+        check(List.of("a", "c").equals(InitialIngredientOrder.rebind(snapshot, keys, List.of("c", "a"),
+            String::compareTo)), "reuse permutation after visibility changes");
+        check(InitialIngredientOrder.rebind(snapshot, keys, List.of("c", new String("a")), String::compareTo) == null,
+            "reject replaced element");
+        check(InitialIngredientOrder.rebind(snapshot, keys, List.of("c", "a"), (a, b) -> 0) == null,
+            "reject unstable ties");
+        var repeated = new String[] {"a", "a", "b"};
+        check(List.of("a", "a", "b").equals(InitialIngredientOrder.rebind(repeated, new long[]{0, 1, 2},
+            List.of(repeated), String::compareTo)), "retain all occurrences of the same object");
+        for (long[] invalid : List.of(new long[]{1, 0, 2}, new long[]{0, 0, 2}, new long[]{0, 2},
+            new long[]{0, -1, 2}, new long[]{0, 1, 3})) {
+            check(InitialIngredientOrder.rebind(repeated, invalid, List.of(repeated), String::compareTo) == null,
+                "corrupt permutation or changed tie order");
+        }
+        check(InitialIngredientOrder.rebind(repeated, new long[]{0, 2, 2}, List.of("a"), String::compareTo) == null,
+            "even hidden duplicates invalidate the proposal");
+        verifySlices();
         verifyPublicationProgress();
         verifyPublicationReentry();
         verifySearchFailurePolicy();

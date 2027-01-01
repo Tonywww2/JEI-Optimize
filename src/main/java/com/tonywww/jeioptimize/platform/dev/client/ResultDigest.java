@@ -1,5 +1,7 @@
 package com.tonywww.jeioptimize.platform.dev.client;
 
+import com.tonywww.jeioptimize.platform.diagnostics.client.TraceKeys;
+import com.tonywww.jeioptimize.platform.diagnostics.client.StartupTrace;
 import com.google.gson.JsonElement;
 import com.tonywww.jeioptimize.platform.id.GameIds;
 import com.mojang.serialization.JsonOps;
@@ -22,6 +24,10 @@ import java.util.List;
 /** Benchmark only. Hash ordered, complete stacks and JEI's grouping of equal ingredient UIDs. */
 public record ResultDigest(String ordered, String itemOrder, String itemCounts, String stackMultiset) {
     public static ResultDigest of(IJeiRuntime runtime, List<ItemStack> stacks) {
+        return of(runtime, stacks, null);
+    }
+
+    public static ResultDigest of(IJeiRuntime runtime, List<ItemStack> stacks, String tracePass) {
         MessageDigest digest = sha256();
         MessageDigest items = sha256();
         List<String> ids = new ArrayList<>(stacks.size());
@@ -47,6 +53,9 @@ public record ResultDigest(String ordered, String itemOrder, String itemCounts, 
             append(digest, serialized);
             // Keep the existing ordered UID+stack digest, and distinguish reordering from changed data.
             String item = GameIds.item(stack.getItem()) + "/" + stack.getCount();
+            if (tracePass != null) {
+                StartupTrace.row("stack", tracePass, ids.size(), item, TraceKeys.stack(stack), TraceKeys.hash(group));
+            }
             append(items, item);
             ids.add(item);
             encoded.add(serialized);

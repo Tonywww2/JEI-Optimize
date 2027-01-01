@@ -1,0 +1,201 @@
+{
+  "scope": "projection",
+  "runs": [
+    {
+      "file": "jet-trace-g1-7484812862665924122.tsv",
+      "generation": 1,
+      "counts": {
+        "format": 1,
+        "plugin": 1818,
+        "plugin-result": 1818,
+        "settings": 2,
+        "station": 574,
+        "batch": 1541,
+        "input": 53256,
+        "slot": 354953,
+        "options": 354953,
+        "role": 213024,
+        "write": 103080,
+        "accept": 53256,
+        "link": 2615,
+        "category-decision": 1546,
+        "category-list": 3,
+        "category-entry": 753,
+        "initial-visibility": 43305,
+        "visibility-edit": 1652,
+        "catalog": 24,
+        "stack": 129752,
+        "query": 24,
+        "focus-pass": 2,
+        "focus": 8,
+        "grouped-get": 276,
+        "grouped-get-entry": 3800,
+        "result": 136,
+        "result-entry": 1888,
+        "focus-total": 8,
+        "end": 1
+      },
+      "category_passes": [
+        {
+          "decisions": 516,
+          "entries": 250
+        },
+        {
+          "decisions": 516,
+          "entries": 252
+        },
+        {
+          "decisions": 514,
+          "entries": 251
+        }
+      ],
+      "outside_scope_failures": [
+        [
+          "plugin-result",
+          "Registering recipes",
+          "productivebees:productivebees",
+          "java.lang.IllegalStateException"
+        ]
+      ],
+      "unresolved": {},
+      "errors": [],
+      "digests": {
+        "environment": "e4cf827da8d5738b40bc8f690790683b24d0e7d09d28a4b540e3708fa5984781",
+        "category-decisions": "e53e93b443f7f1dff099f1d14f486b397b608825fdbc59d9e0782ded16aec801",
+        "category-order": "7e8217b441d04dc11807adce1bce19d20b4680e43e3492a8c596ca95725408e7"
+      }
+    },
+    {
+      "file": "jet-trace-g1-1889689015609275325.tsv",
+      "generation": 1,
+      "counts": {
+        "format": 1,
+        "plugin": 1818,
+        "plugin-result": 1818,
+        "settings": 2,
+        "station": 574,
+        "batch": 1541,
+        "input": 53256,
+        "slot": 354953,
+        "options": 354953,
+        "role": 213024,
+        "write": 103080,
+        "accept": 53256,
+        "link": 2615,
+        "category-decision": 1546,
+        "category-list": 3,
+        "category-entry": 753,
+        "initial-visibility": 43305,
+        "visibility-edit": 1652,
+        "catalog": 24,
+        "stack": 129752,
+        "query": 24,
+        "focus-pass": 2,
+        "focus": 8,
+        "grouped-get": 276,
+        "grouped-get-entry": 3800,
+        "result": 136,
+        "result-entry": 1888,
+        "focus-total": 8,
+        "end": 1
+      },
+      "category_passes": [
+        {
+          "decisions": 516,
+          "entries": 250
+        },
+        {
+          "decisions": 516,
+          "entries": 252
+        },
+        {
+          "decisions": 514,
+          "entries": 251
+        }
+      ],
+      "outside_scope_failures": [
+        [
+          "plugin-result",
+          "Registering recipes",
+          "productivebees:productivebees",
+          "java.lang.IllegalStateException"
+        ]
+      ],
+      "unresolved": {},
+      "errors": [],
+      "digests": {
+        "environment": "e4cf827da8d5738b40bc8f690790683b24d0e7d09d28a4b540e3708fa5984781",
+        "category-decisions": "e53e93b443f7f1dff099f1d14f486b397b608825fdbc59d9e0782ded16aec801",
+        "category-order": "7e8217b441d04dc11807adce1bce19d20b4680e43e3492a8c596ca95725408e7"
+      }
+    },
+    {
+      "file": "jet-trace-g1-6443976350044354542.tsv",
+      "generation": 1,
+      "counts": {
+        "format": 1,
+        "plugin": 1818,
+        "plugin-result": 1818,
+        "settings": 2,
+        "station": 574,
+        "batch": 1541,
+        "input": 53256,
+        "slot": 354953,
+        "options": 354953,
+        "role": 213024,
+        "write": 103080,
+        "accept": 53256,
+        "link": 2615,
+        "category-decision": 1546,
+        "category-list": 3,
+        "category-entry": 753,
+        "initial-visibility": 43305,
+        "visibility-edit": 1652,
+        "catalog": 24,
+        "stack": 129752,
+        "query": 24,
+        "focus-pass": 2,
+        "focus": 8,
+        "grouped-get": 276,
+        "grouped-get-entry": 3800,
+        "result": 136,
+        "result-entry": 1888,
+        "focus-total": 8,
+        "end": 1
+      },
+      "category_passes": [
+        {
+          "decisions": 516,
+          "entries": 250
+        },
+        {
+          "decisions": 516,
+          "entries": 252
+        },
+        {
+          "decisions": 514,
+          "entries": 251
+        }
+      ],
+      "outside_scope_failures": [
+        [
+          "plugin-result",
+          "Registering recipes",
+          "productivebees:productivebees",
+          "java.lang.IllegalStateException"
+        ]
+      ],
+      "unresolved": {},
+      "errors": [],
+      "digests": {
+        "environment": "e4cf827da8d5738b40bc8f690790683b24d0e7d09d28a4b540e3708fa5984781",
+        "category-decisions": "e53e93b443f7f1dff099f1d14f486b397b608825fdbc59d9e0782ded16aec801",
+        "category-order": "7e8217b441d04dc11807adce1bce19d20b4680e43e3492a8c596ca95725408e7"
+      }
+    }
+  ],
+  "limitation": "Only environment and category projection checked. No global equivalence claim.",
+  "A/A": "matching observed rows",
+  "A/B": "matching observed rows",
+  "decision": "matching category projection only"
+}

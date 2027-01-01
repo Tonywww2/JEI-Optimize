@@ -14,6 +14,7 @@ import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptExecutors;
 import com.tonywww.jeioptimize.platform.index.client.DeferredNativeSearchStorage;
 import com.tonywww.jeioptimize.platform.index.client.DirectSearchStorages;
+import com.tonywww.jeioptimize.platform.index.client.JecSearchBuild;
 import com.tonywww.jeioptimize.platform.index.client.TooltipSearchAdapter;
 import com.tonywww.jeioptimize.platform.runtime.client.ClientContext;
 import mezz.jei.api.runtime.IIngredientManager;
@@ -109,6 +110,17 @@ public final class JeiOptFilterBootstrap {
     }
 
     /** The fallback constructs a fresh, fully populated JEI search outside the builder capture. */
+    private static void prepareCandidates(IIngredientManager manager) {
+        if (!JeiOptCompatibilityState.hasCandidateConsumer() || !ClientContext.isSameThread()
+            || !JeiOptFeatureFlags.budgetedPublication() || Boolean.getBoolean("jet.disableSharedItemCandidates")) return;
+        try {
+            com.tonywww.jeioptimize.platform.compat.candidates.ItemCandidates.preheat(manager,
+                JeiOptClientTickQueue::enqueueIndex, JeiOptClientTickQueue::sliceDeadline);
+        } catch (RuntimeException | LinkageError unsupported) {
+            ModInfo.LOGGER.debug("JET skipped optional runtime candidate preparation", unsupported);
+        }
+    }
+
     public static void scheduleNative(Pending pending, AsyncIngredientFilterBuilder.HiddenStateUpdater hiddenState,
         ElementPrefixParser parser, Supplier<IElementSearch> baseline, Consumer<IElementSearch> publish,
         Runnable rebuild, Runnable refresh) {
@@ -130,11 +142,20 @@ public final class JeiOptFilterBootstrap {
         long generation = publication.generation;
         long started = System.nanoTime();
         List<DeferredNativeSearchStorage> storages = pending.storages();
+        NativeSealBatch seal = NativeSealBatch.prepare(generation, storages, pending.ingredients().size());
         IIngredientManager manager = pending.ingredientManager();
+        prepareCandidates(manager);
         CompletableFuture<IElementSearch> build = AsyncIngredientFilterBuilder.buildBudgetedAsync(pending.ingredients(),
             hiddenState, pending.emptySearch(), (search, info) -> search.add(info, manager),
             JeiOptFeatureFlags.ingredientFilterChunkSize(), generation, parser);
-        CompletableFuture<IElementSearch> sealed = build.thenCompose(search -> sealNativeStorages(search, storages, generation));
+        CompletableFuture<IElementSearch> sealed = build.thenCompose(search -> {
+            InitialIngredientOrder.prepare(generation, search);
+            if (seal != null) {
+                var background = seal.start(search, storages);
+                if (background != null) return background;
+            }
+            return sealNativeStorages(search, storages, generation);
+        });
         CompletableFuture<Void> published = sealed.handle((search, failure) -> {
             publication.finish(search, failure, () -> {
                 storages.forEach(DeferredNativeSearchStorage::discard);
@@ -170,13 +191,16 @@ public final class JeiOptFilterBootstrap {
         long started = System.nanoTime();
         int total = pending.ingredients().size();
         IIngredientManager manager = pending.ingredientManager();
+        prepareCandidates(manager);
         int[] flushedStorages = {0};
         CompletableFuture<IElementSearch> build = AsyncIngredientFilterBuilder.buildBudgetedAsync(pending.ingredients(),
             hiddenState, emptySearch, (search, info) -> search.add(info, manager),
             JeiOptFeatureFlags.ingredientFilterChunkSize(), generation, null,
-            DirectSearchStorages.prepare(emptySearch, generation, JeiOptFeatureFlags.ingredientFilterBudgetMs()));
+            DirectSearchStorages.prepare(emptySearch, generation, JeiOptFeatureFlags.ingredientFilterBudgetMs()),
+            JecSearchBuild.prepare(emptySearch, generation, total));
         // Read the storages after every ingredient is added; a runtime index rebuild may have replaced one.
         CompletableFuture<IElementSearch> flushed = build.thenCompose(search -> {
+            InitialIngredientOrder.prepare(generation, search);
             var storages = DirectSearchStorages.storagesOf(search);
             flushedStorages[0] = storages.size();
             return flushDirectStorages(search, storages, generation);
@@ -240,6 +264,7 @@ public final class JeiOptFilterBootstrap {
                             }
                             finish.accept(storage);
                         }
+                        JeiOptClientTickQueue.processed(1);
                         long elapsed = System.nanoTime() - started;
                         totalNanos += elapsed;
                         slowestNanos = Math.max(slowestNanos, elapsed);
@@ -275,7 +300,7 @@ public final class JeiOptFilterBootstrap {
         if (reserve != Long.MAX_VALUE) {
             JeiOptClientTickQueue.continueOrEnqueue(generation, result, batch, reserve);
         } else {
-            JeiOptClientTickQueue.enqueue(generation, result, batch);
+            JeiOptClientTickQueue.enqueue(generation, result, "seal", batch);
         }
         return result;
     }
@@ -402,6 +427,7 @@ public final class JeiOptFilterBootstrap {
         Runnable rebuild, Runnable refresh) {
         FilterPublication publication = new FilterPublication(publish, rebuild, refresh);
         long generation = publication.generation;
+        prepareCandidates(manager);
         TooltipFilterBuild tooltipBuild;
         CompletableFuture<IElementSearch> build;
         try {
@@ -424,6 +450,7 @@ public final class JeiOptFilterBootstrap {
             throw new IllegalStateException(failure);
         }
         CompletableFuture<Void> published = build.thenAccept(search -> {
+            InitialIngredientOrder.prepare(generation, search);
             publication.install(search, tooltipBuild.needsRebuildBeforePublication());
             JeiOptStartupProgressState.markReady(generation);
             ModInfo.LOGGER.info("JEI tooltip filter published on client thread: generation={}", generation);

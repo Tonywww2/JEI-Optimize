@@ -33,6 +33,37 @@ final class StartupMixinContracts {
         return method(caller, "callOnPlugins", PLUGIN_CALLBACK_DESCRIPTOR, true) != null;
     }
 
+    static boolean hasDispatchIterator(ClassNode caller) {
+        MethodNode dispatch = method(caller, "callOnPlugins", PLUGIN_CALLBACK_DESCRIPTOR, true);
+        if (dispatch == null) {
+            return false;
+        }
+        int stage = 0;
+        for (var insn : dispatch.instructions) {
+            if (!(insn instanceof MethodInsnNode call)) {
+                continue;
+            }
+            if (call.owner.equals("java/util/List") && call.name.equals("iterator")) {
+                if (stage != 0 || !call.desc.equals("()Ljava/util/Iterator;")) return false;
+                stage++;
+            } else if (call.owner.equals("java/util/Iterator") && call.name.equals("hasNext")) {
+                if (stage != 1 || !call.desc.equals("()Z")) return false;
+                stage++;
+            } else if (call.owner.equals("java/util/Iterator") && call.name.equals("next")) {
+                if (stage != 2 || !call.desc.equals("()Ljava/lang/Object;")) return false;
+                stage++;
+            } else if (call.owner.equals("java/util/function/Consumer") && call.name.equals("accept")) {
+                if (stage != 3 || !call.desc.equals("(Ljava/lang/Object;)V")) return false;
+                stage++;
+            } else if (call.owner.equals("java/util/Iterator") || call.owner.equals("java/util/List")
+                && !call.name.equals("size") && !call.name.equals("isEmpty")) {
+                // A mutating dispatcher cannot be resumed on the unconsumed sublist.
+                return false;
+            }
+        }
+        return stage == 4;
+    }
+
     private static MethodNode method(ClassNode node, String name, String descriptor, boolean isStatic) {
         if (node == null) {
             return null;

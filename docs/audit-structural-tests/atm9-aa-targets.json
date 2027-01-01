@@ -1,0 +1,1441 @@
+{
+  "door": [
+    {
+      "first/0": [
+        [
+          "21913",
+          "b875a3048fcd5e1e3fcfff1ef697586cd90769a42f888e81e3dac8d53407a4fe",
+          "ec85056e8778ace80e1194b2506133a93f2bd489af7f3ee60b43f337a204ed6e",
+          [
+            "36315",
+            "true"
+          ]
+        ],
+        [
+          "21914",
+          "86fab91a800a33e1fdc7eed6760d621094182e8a5520121fed86daefe775b1fc",
+          "f50238ad2564ee26a1fbb8828402c30f9d9c50640411f41f7f9761fcbd96efa0",
+          [
+            "36316",
+            "true"
+          ]
+        ]
+      ]
+    },
+    {
+      "first/1": [
+        [
+          "388",
+          "b875a3048fcd5e1e3fcfff1ef697586cd90769a42f888e81e3dac8d53407a4fe",
+          "ec85056e8778ace80e1194b2506133a93f2bd489af7f3ee60b43f337a204ed6e",
+          [
+            "36315",
+            "true"
+          ]
+        ],
+        [
+          "389",
+          "86fab91a800a33e1fdc7eed6760d621094182e8a5520121fed86daefe775b1fc",
+          "f50238ad2564ee26a1fbb8828402c30f9d9c50640411f41f7f9761fcbd96efa0",
+          [
+            "36316",
+            "true"
+          ]
+        ]
+      ],
+      "first/0": [
+        [
+          "21913",
+          "b875a3048fcd5e1e3fcfff1ef697586cd90769a42f888e81e3dac8d53407a4fe",
+          "ec85056e8778ace80e1194b2506133a93f2bd489af7f3ee60b43f337a204ed6e",
+          [
+            "36315",
+            "true"
+          ]
+        ],
+        [
+          "21914",
+          "86fab91a800a33e1fdc7eed6760d621094182e8a5520121fed86daefe775b1fc",
+          "f50238ad2564ee26a1fbb8828402c30f9d9c50640411f41f7f9761fcbd96efa0",
+          [
+            "36316",
+            "true"
+          ]
+        ]
+      ]
+    }
+  ],
+  "raw": {
+    "totals": [
+      154,
+      148
+    ],
+    "unique": [
+      77,
+      74
+    ],
+    "removed": 14,
+    "added": 8,
+    "removed_examples": [
+      [
+        "immersiveengineering:recycling/axe",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/iron_rod",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/steel_pickaxe",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/pickaxe",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/hoe",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/leggings",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/steel_shovel",
+        2
+      ]
+    ],
+    "added_examples": [
+      [
+        "immersiveengineering:recycling/boots",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/sword",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/steel_sword",
+        2
+      ],
+      [
+        "immersiveengineering:recycling/steel_axe",
+        2
+      ]
+    ]
+  },
+  "final": {
+    "totals": [
+      77,
+      74
+    ],
+    "unique": [
+      77,
+      74
+    ],
+    "removed": 7,
+    "added": 4,
+    "removed_examples": [
+      [
+        "immersiveengineering:recycling/axe",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/iron_rod",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/steel_pickaxe",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/pickaxe",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/hoe",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/leggings",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/steel_shovel",
+        1
+      ]
+    ],
+    "added_examples": [
+      [
+        "immersiveengineering:recycling/boots",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/sword",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/steel_sword",
+        1
+      ],
+      [
+        "immersiveengineering:recycling/steel_axe",
+        1
+      ]
+    ]
+  },
+  "iron": {
+    "totals": [
+      2251,
+      2253
+    ],
+    "unique": [
+      2251,
+      2253
+    ],
+    "removed": 0,
+    "added": 2,
+    "removed_examples": [],
+    "added_examples": [
+      [
+        [
+          "domum_ornamentum:fancy_door/1",
+          "b875a3048fcd5e1e3fcfff1ef697586cd90769a42f888e81e3dac8d53407a4fe",
+          "ec85056e8778ace80e1194b2506133a93f2bd489af7f3ee60b43f337a204ed6e"
+        ],
+        1
+      ],
+      [
+        [
+          "domum_ornamentum:fancy_door/1",
+          "86fab91a800a33e1fdc7eed6760d621094182e8a5520121fed86daefe775b1fc",
+          "f50238ad2564ee26a1fbb8828402c30f9d9c50640411f41f7f9761fcbd96efa0"
+        ],
+        1
+      ]
+    ]
+  },
+  "stations": {
+    "totals": [
+      1486,
+      1486
+    ],
+    "unique": [
+      1486,
+      1486
+    ],
+    "removed": 0,
+    "added": 0,
+    "removed_examples": [],
+    "added_examples": []
+  },
+  "corail_woodcutter": [
+    22,
+    22,
+    true,
+    false
+  ],
+  "changes": {
+    "immersiveengineering:recycling/steel_sword": [
+      {
+        "records": [
+          {
+            "line": 1897320,
+            "row": "188339",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "ae1fbe44549d5ff76dfdd9216e473d41fa526dfa51735f482a53a252cfc926c1",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "79f7a82b09bbb3b0731bf3af8ad8fc4edfd5652458ca919e9eccf036fda57394",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "e361964e671a9654bc30f68a703b46b16a63adb096cfe7ae3ba79bf8f13ab119"
+            ],
+            "role/INPUT": [
+              "1",
+              "01850aab39686c3a18b6d1f1ecfe7c96c7f7e96b56abb259cdc33495e90fd9d7",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "e69277e7354d4bdb19c2a67a1f86fbb76432501012e0f3e84e8c6f98d6c89899"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "146a9d4133ad4d11847945643979ab93da4911817c837427026bed7f945f6dcb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      },
+      {
+        "records": [
+          {
+            "line": 1897570,
+            "row": "188364",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "aedacfdd267de2ac78a880c999968b1eaf43c5bca33e8182a432dff5b2fe2965",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "2",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "66fabe996df188d5cb0956b298ee142e0abd5fe2b3e058bfa98f4255600239db",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "f12b6aa05ae16aa744caffca3a157f59b6c5c23b6a525dfa5ccd72784e5647a8"
+            ],
+            "role/INPUT": [
+              "1",
+              "6f5d243b0575ded9be37e12aeb98fde8afe628c2f8fd02e3aaa6b14d0a9e7441",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "2",
+              "1735d27503f7c26fd3f731488bd09fb507f00ee581c36bdd98c62ef315119ed8"
+            ],
+            "role/OUTPUT": [
+              "2",
+              "576ff0c826b739ffb060866daf249a830c0090932d1fb050866ec8a8da759bd0",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      }
+    ],
+    "immersiveengineering:recycling/sword": [
+      {
+        "records": [
+          {
+            "line": 1893500,
+            "row": "187957",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "35d74fddb04bb9a806b12f65575a9c57c868405eaabbb5b7483c22b600d7eb4b",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "3c108a627adbef4e7c26f4ccf8e3e422da613e8aca38beb7091c900a00ceb14d",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "421855be0665c0d8c22653b1616fcaf6ab850c17432064b53ea6eb8f5dd44772"
+            ],
+            "role/INPUT": [
+              "1",
+              "6b50dd648569930f90ea8c28a47cd665418be614984d5c8afee6b5d926ed93a2",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "904a11f5d4593c2cebd52c4390036489f43a843464131c831dc3b93b752df3d2"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "88338d82ff9e0e35e5a77b813866624057b1da5a5f9a316031eaeab6127db9bb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      },
+      {
+        "records": [
+          {
+            "line": 1893750,
+            "row": "187982",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "35d74fddb04bb9a806b12f65575a9c57c868405eaabbb5b7483c22b600d7eb4b",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "ffd61917834c0d76c31e7b01ff8d7327933fae50b9866ab2f63972b4fe74a01b",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "421855be0665c0d8c22653b1616fcaf6ab850c17432064b53ea6eb8f5dd44772"
+            ],
+            "role/INPUT": [
+              "1",
+              "6b50dd648569930f90ea8c28a47cd665418be614984d5c8afee6b5d926ed93a2",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "2bb7bfd8ab148af6cc6b7dd82226b8f29760c81a58aa870fe324dbc069c626a7"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "0718bf78f0a8a581c1559475b3b07c8ad60e8c5ddd8bd5c1f8cf2dae3fde5c50",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      }
+    ],
+    "immersiveengineering:recycling/leggings": [
+      {
+        "records": [
+          {
+            "line": 1901800,
+            "row": "188787",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "3af683558a2369ac8519a1fb78e189d9edab3dc28fa722409efeccde7073f3e4",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "cd4744dadcfe8976501d3e7cef04053673c8acb8d3eb28272688ffc7035eb505",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "949a410cc337a5235e5bb7d24949f45691ef044e42e61909f01aa72e6ba0159b"
+            ],
+            "role/INPUT": [
+              "1",
+              "52242817192b9a2db34a7163cd77138415617539c1a0f0bcccdbed2c0cec09cb",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "2bb7bfd8ab148af6cc6b7dd82226b8f29760c81a58aa870fe324dbc069c626a7"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "0718bf78f0a8a581c1559475b3b07c8ad60e8c5ddd8bd5c1f8cf2dae3fde5c50",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      },
+      {
+        "records": [
+          {
+            "line": 1902050,
+            "row": "188812",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "3af683558a2369ac8519a1fb78e189d9edab3dc28fa722409efeccde7073f3e4",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "a343f703fa44790a9c9dc4968707f1fcbcca892a7036344fc9c13dd6b38d620a",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "949a410cc337a5235e5bb7d24949f45691ef044e42e61909f01aa72e6ba0159b"
+            ],
+            "role/INPUT": [
+              "1",
+              "52242817192b9a2db34a7163cd77138415617539c1a0f0bcccdbed2c0cec09cb",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "904a11f5d4593c2cebd52c4390036489f43a843464131c831dc3b93b752df3d2"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "88338d82ff9e0e35e5a77b813866624057b1da5a5f9a316031eaeab6127db9bb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      }
+    ],
+    "immersiveengineering:recycling/iron_rod": [
+      {
+        "records": [
+          {
+            "line": 1896600,
+            "row": "188267",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "5d754e14bef49e735bf0f1fc9fc830db9270d2cf22c2e47b1d30a4e4092684a8",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "6cf1856f13ae6fd6af9ca12e0725cda9c431b387f03674291b9e3c815eae22bd",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "8a438fc121e5ed9c4711421da8e1cd95823fd3c69b040b8667de271862b9b404"
+            ],
+            "role/INPUT": [
+              "1",
+              "f3853ff7dd7d6322a2532dac07781ef8d2a051ee7968deaeaa86f2b220f2c6e2",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "2bb7bfd8ab148af6cc6b7dd82226b8f29760c81a58aa870fe324dbc069c626a7"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "0718bf78f0a8a581c1559475b3b07c8ad60e8c5ddd8bd5c1f8cf2dae3fde5c50",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      },
+      {
+        "records": [
+          {
+            "line": 1896850,
+            "row": "188292",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "5d754e14bef49e735bf0f1fc9fc830db9270d2cf22c2e47b1d30a4e4092684a8",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "739a76b050fc26cc91ce842ea2873b6bddfc8827e76202843f6950bb6649d68b",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "8a438fc121e5ed9c4711421da8e1cd95823fd3c69b040b8667de271862b9b404"
+            ],
+            "role/INPUT": [
+              "1",
+              "f3853ff7dd7d6322a2532dac07781ef8d2a051ee7968deaeaa86f2b220f2c6e2",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "1488f31c89410204a084e22eb6406f47811690121e7cf9b6ac1b4904c5d61020"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "27043764953f36d52b00bd20f426807c807271abd2f7e3b51643326dfb62e996",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      }
+    ],
+    "immersiveengineering:recycling/steel_pickaxe": [
+      {
+        "records": [
+          {
+            "line": 1896870,
+            "row": "188294",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "db070bb9c8fd9e7fcc9a3987a864fd7546cbc91fffa2d359d02f7ab16c5e017c",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "2",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "0a048b42823acd9cad163a1fc25a65ba2e3e698c3c5edaaee6cc1c7f9f8112e4",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "3e8c66041ce69209e416b6df85d4fa7c5597001348df10484d88b742613fc5d0"
+            ],
+            "role/INPUT": [
+              "1",
+              "51c564e9a271c1961d2c33bec2825c2bc2277cbc508b66f7a55fff46dc782d52",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "2",
+              "1735d27503f7c26fd3f731488bd09fb507f00ee581c36bdd98c62ef315119ed8"
+            ],
+            "role/OUTPUT": [
+              "2",
+              "2457ec697fc0f3e4edd5a248026d696a49c923f80cd65a31d0754dc16967d0a7",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      },
+      {
+        "records": [
+          {
+            "line": 1897120,
+            "row": "188319",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "38d309168406ba4b8d5e4f2ecbce1ffdc38ca43acb5778f7ac76990e94e3d906",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "e2670dfed6706c0a4419e26531957775471cbd465d08a139d6831b6ea3de59f9",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "7fa2ea7ddae48d29f187ca64bfdcf269f7979f1209b2767a617615d13c800b3b"
+            ],
+            "role/INPUT": [
+              "1",
+              "cce174ccb5387f1dfa595422d742daa7271f37d75868b4965aa9298411378942",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "e69277e7354d4bdb19c2a67a1f86fbb76432501012e0f3e84e8c6f98d6c89899"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "146a9d4133ad4d11847945643979ab93da4911817c837427026bed7f945f6dcb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      }
+    ],
+    "immersiveengineering:recycling/steel_shovel": [
+      {
+        "records": [
+          {
+            "line": 1902690,
+            "row": "188876",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "991cdae88d198d17a8f141c42f7a3830c4978a0eeac7dbe6852e5816ca193b73",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "2",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "a252e995470947b565550ff454a263ba5bc97595643616c9ccb20248563fab42",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "6873a7ca3c9616b17557a39f6ff2f1a9bb61bd99c001bb8e079cc220210d72dd"
+            ],
+            "role/INPUT": [
+              "1",
+              "044cdfaf4ffdd8498f1c92d4a12a5ff02198965443e937ccbbb72921267a4659",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "2",
+              "1735d27503f7c26fd3f731488bd09fb507f00ee581c36bdd98c62ef315119ed8"
+            ],
+            "role/OUTPUT": [
+              "2",
+              "576ff0c826b739ffb060866daf249a830c0090932d1fb050866ec8a8da759bd0",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      },
+      {
+        "records": [
+          {
+            "line": 1902950,
+            "row": "188902",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "5557174c4cecb8bcb4c48ab4e6f4c25c9b11a3652136b6518a728f0cff74e457",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "151d54ad37938e32aae101921dd0546befeaaa83ca5bad40d08d388ac1437678",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "a75da26ed95e72404e4e9bdcdab15e038d770342db3834009d0c191da4da1a52"
+            ],
+            "role/INPUT": [
+              "1",
+              "2a30ff621af4d176318701db1ec66218328cb93d16efaf39b885ba26cc90e7b2",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "e69277e7354d4bdb19c2a67a1f86fbb76432501012e0f3e84e8c6f98d6c89899"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "146a9d4133ad4d11847945643979ab93da4911817c837427026bed7f945f6dcb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      }
+    ],
+    "immersiveengineering:recycling/pickaxe": [
+      {
+        "records": [
+          {
+            "line": 1899150,
+            "row": "188522",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "1b30016130cc6ed39327a763681d2f80e77e8be3b52eb37abfd106ae572a2001",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "1bd4398b88f49c31885ccc295a95a86f4e61b777636e86d906a80703956d52ee",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "ccb158628651185ebafdbd2082be05881e964b12e8a65e1919933f56315748b8"
+            ],
+            "role/INPUT": [
+              "1",
+              "f9eaaad0a1fda7b0908949d3102c97b580ce9bc6f7b726f9d918ff063958d1bb",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "2bb7bfd8ab148af6cc6b7dd82226b8f29760c81a58aa870fe324dbc069c626a7"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "0718bf78f0a8a581c1559475b3b07c8ad60e8c5ddd8bd5c1f8cf2dae3fde5c50",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      },
+      {
+        "records": [
+          {
+            "line": 1899400,
+            "row": "188547",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "1b30016130cc6ed39327a763681d2f80e77e8be3b52eb37abfd106ae572a2001",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "2bcc1ec0c1271c4c221edb9d7a9efba03b51c0b4924ba7c8ff911013a9c6c9d7",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "ccb158628651185ebafdbd2082be05881e964b12e8a65e1919933f56315748b8"
+            ],
+            "role/INPUT": [
+              "1",
+              "f9eaaad0a1fda7b0908949d3102c97b580ce9bc6f7b726f9d918ff063958d1bb",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "904a11f5d4593c2cebd52c4390036489f43a843464131c831dc3b93b752df3d2"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "88338d82ff9e0e35e5a77b813866624057b1da5a5f9a316031eaeab6127db9bb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      }
+    ],
+    "immersiveengineering:recycling/axe": [
+      {
+        "records": [
+          {
+            "line": 1890890,
+            "row": "187696",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "b91c03dd892670a7410471f2411b504703b9359f373ad91d1798c1f6a44d9701",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "1bd4398b88f49c31885ccc295a95a86f4e61b777636e86d906a80703956d52ee",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "e4c5959fe3e86cd28e8c6cf7ce47173fb5f03a9064795f0bb6057d7380c7adaf"
+            ],
+            "role/INPUT": [
+              "1",
+              "2a0458dd8225002af7cf1746e22d7c8a84aad1a3cf1f9affe0f01ee2e4d24f90",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "2bb7bfd8ab148af6cc6b7dd82226b8f29760c81a58aa870fe324dbc069c626a7"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "0718bf78f0a8a581c1559475b3b07c8ad60e8c5ddd8bd5c1f8cf2dae3fde5c50",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      },
+      {
+        "records": [
+          {
+            "line": 1891140,
+            "row": "187721",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "b91c03dd892670a7410471f2411b504703b9359f373ad91d1798c1f6a44d9701",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "2bcc1ec0c1271c4c221edb9d7a9efba03b51c0b4924ba7c8ff911013a9c6c9d7",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "e4c5959fe3e86cd28e8c6cf7ce47173fb5f03a9064795f0bb6057d7380c7adaf"
+            ],
+            "role/INPUT": [
+              "1",
+              "2a0458dd8225002af7cf1746e22d7c8a84aad1a3cf1f9affe0f01ee2e4d24f90",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "904a11f5d4593c2cebd52c4390036489f43a843464131c831dc3b93b752df3d2"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "88338d82ff9e0e35e5a77b813866624057b1da5a5f9a316031eaeab6127db9bb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      }
+    ],
+    "immersiveengineering:recycling/boots": [
+      {
+        "records": [
+          {
+            "line": 1892100,
+            "row": "187817",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "4c66ce0ec2840912e8eda57e3fa95b306966ca0489fd7b61fd77e25f190f2324",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "d608bb2f958e4b451466bfe427f56363d597620407c93f3f0cdadc39da8ace54",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "70ce68134e940ea327556c781bc30aeb290a5b000449f8c3f969d3094eccb6e0"
+            ],
+            "role/INPUT": [
+              "1",
+              "ffefb986704d6607b5d8629ab55695cbc99d4647117e78cf6c63693eb934feba",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "904a11f5d4593c2cebd52c4390036489f43a843464131c831dc3b93b752df3d2"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "88338d82ff9e0e35e5a77b813866624057b1da5a5f9a316031eaeab6127db9bb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      },
+      {
+        "records": [
+          {
+            "line": 1892350,
+            "row": "187842",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "4c66ce0ec2840912e8eda57e3fa95b306966ca0489fd7b61fd77e25f190f2324",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "972340a97f1efa158de9265f43e0d6c4900e70ada2d2a809b067680a6149780f",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "70ce68134e940ea327556c781bc30aeb290a5b000449f8c3f969d3094eccb6e0"
+            ],
+            "role/INPUT": [
+              "1",
+              "ffefb986704d6607b5d8629ab55695cbc99d4647117e78cf6c63693eb934feba",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "2bb7bfd8ab148af6cc6b7dd82226b8f29760c81a58aa870fe324dbc069c626a7"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "0718bf78f0a8a581c1559475b3b07c8ad60e8c5ddd8bd5c1f8cf2dae3fde5c50",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      }
+    ],
+    "immersiveengineering:recycling/steel_axe": [
+      {
+        "records": [
+          {
+            "line": 1900300,
+            "row": "188637",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "37d0fba405b9aabf897338dae973fdb0c1b55a414180f5e36ac0bb9817b3b303",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "e2670dfed6706c0a4419e26531957775471cbd465d08a139d6831b6ea3de59f9",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "be314112809673dc371fc6f2e5cd873caa6676b7ea02f346abd9159b8003e3e9"
+            ],
+            "role/INPUT": [
+              "1",
+              "8a3041ad5c7584a80688921908c1682f89834f1ef9e228df9973ffba11c7d661",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "e69277e7354d4bdb19c2a67a1f86fbb76432501012e0f3e84e8c6f98d6c89899"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "146a9d4133ad4d11847945643979ab93da4911817c837427026bed7f945f6dcb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      },
+      {
+        "records": [
+          {
+            "line": 1900550,
+            "row": "188662",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "cb5261bb38f185cdadf0e0bda81db324b9d241c4082aa0a97c58769f143ba9bb",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "2",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "0a048b42823acd9cad163a1fc25a65ba2e3e698c3c5edaaee6cc1c7f9f8112e4",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "cb1b7bbae7a69f1254982052e23c2261bffb3ffa56c3d394ab313435a8c89fe2"
+            ],
+            "role/INPUT": [
+              "1",
+              "7df2e066a7d5927331f3c62c76e938e570dbc4fd2772574340ae6216efa0e647",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "2",
+              "1735d27503f7c26fd3f731488bd09fb507f00ee581c36bdd98c62ef315119ed8"
+            ],
+            "role/OUTPUT": [
+              "2",
+              "2457ec697fc0f3e4edd5a248026d696a49c923f80cd65a31d0754dc16967d0a7",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      }
+    ],
+    "immersiveengineering:recycling/hoe": [
+      {
+        "records": [
+          {
+            "line": 1901110,
+            "row": "188718",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "f7828ddff8a1be38553322dfb66f8b445ff23cbb9f1e964601692c16a7355e50",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "ffd61917834c0d76c31e7b01ff8d7327933fae50b9866ab2f63972b4fe74a01b",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "78395cbd833bbe8c5cbf8c63ae73323058cac33ab68ba7340d23200a4c3e8a89"
+            ],
+            "role/INPUT": [
+              "1",
+              "b4ab15227319bb04a71cdcf1afbbd70367dc6f5a3810cb579607784b33ee9358",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "2bb7bfd8ab148af6cc6b7dd82226b8f29760c81a58aa870fe324dbc069c626a7"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "0718bf78f0a8a581c1559475b3b07c8ad60e8c5ddd8bd5c1f8cf2dae3fde5c50",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 2,
+        "final": 1
+      },
+      {
+        "records": [
+          {
+            "line": 1901360,
+            "row": "188743",
+            "slot/INPUT": [
+              "0",
+              "1",
+              "false"
+            ],
+            "options/INPUT": [
+              "0",
+              "f7828ddff8a1be38553322dfb66f8b445ff23cbb9f1e964601692c16a7355e50",
+              "0"
+            ],
+            "slot/OUTPUT": [
+              "1",
+              "1",
+              "false"
+            ],
+            "options/OUTPUT": [
+              "1",
+              "3c108a627adbef4e7c26f4ccf8e3e422da613e8aca38beb7091c900a00ceb14d",
+              "0"
+            ],
+            "write/INPUT": [
+              "1",
+              "78395cbd833bbe8c5cbf8c63ae73323058cac33ab68ba7340d23200a4c3e8a89"
+            ],
+            "role/INPUT": [
+              "1",
+              "b4ab15227319bb04a71cdcf1afbbd70367dc6f5a3810cb579607784b33ee9358",
+              "0"
+            ],
+            "write/OUTPUT": [
+              "1",
+              "904a11f5d4593c2cebd52c4390036489f43a843464131c831dc3b93b752df3d2"
+            ],
+            "role/OUTPUT": [
+              "1",
+              "88338d82ff9e0e35e5a77b813866624057b1da5a5f9a316031eaeab6127db9bb",
+              "0"
+            ],
+            "accepted": "accepted"
+          }
+        ],
+        "raw": 0,
+        "final": 0
+      }
+    ]
+  },
+  "immersiveengineering:arc_recycling": {
+    "registered": [
+      1738,
+      1738
+    ],
+    "unique": [
+      1738,
+      1738
+    ],
+    "removed": 0,
+    "added": 0,
+    "write_changes": 5,
+    "examples": [
+      [
+        "immersiveengineering:recycling/steel_sword",
+        [
+          2,
+          3
+        ]
+      ],
+      [
+        "immersiveengineering:recycling/steel_pickaxe",
+        [
+          3,
+          2
+        ]
+      ],
+      [
+        "immersiveengineering:recycling/diamond_rod",
+        [
+          2,
+          3
+        ]
+      ],
+      [
+        "immersiveengineering:recycling/steel_shovel",
+        [
+          3,
+          2
+        ]
+      ],
+      [
+        "immersiveengineering:recycling/steel_axe",
+        [
+          2,
+          3
+        ]
+      ]
+    ]
+  },
+  "immersiveengineering:bottling_machine": {
+    "registered": [
+      784,
+      784
+    ],
+    "unique": [
+      747,
+      747
+    ],
+    "removed": 0,
+    "added": 0,
+    "write_changes": 265,
+    "examples": [
+      [
+        "immersiveengineering:jei_bucket_vinyl_acetate",
+        [
+          367,
+          3
+        ]
+      ],
+      [
+        "immersiveengineering:jei_bucket_vanadium",
+        [
+          367,
+          3
+        ]
+      ],
+      [
+        "immersiveengineering:jei_bucket_bismuth_bronze",
+        [
+          3,
+          367
+        ]
+      ],
+      [
+        "immersiveengineering:jei_bucket_molten_blue_steel",
+        [
+          3,
+          367
+        ]
+      ],
+      [
+        "immersiveengineering:jei_bucket_black_dye",
+        [
+          367,
+          3
+        ]
+      ]
+    ]
+  }
+}

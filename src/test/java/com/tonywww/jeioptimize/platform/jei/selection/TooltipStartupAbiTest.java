@@ -90,6 +90,11 @@ final class TooltipStartupAbiTest {
             var plugin = new JeiOptMixinPlugin();
             var targets = TooltipAbiTest.targetCache(plugin);
             targets.put(STARTER, starter);
+            // The lifecycle is independent of optional search text classes on the startup classpath.
+            targets.put("mezz.jei.gui.search.ElementPrefixParser", null);
+            targets.put("mezz.jei.gui.ingredients.ListElementInfo", null);
+            targets.put(PluginStageContract.API, null);
+            targets.put(PluginStageContract.LOADER, null);
             targets.put(CALLER, caller);
             if (callerFirst) {
                 plugin.shouldApplyMixin(CALLER, PLUGIN_CALLER_MIXIN);

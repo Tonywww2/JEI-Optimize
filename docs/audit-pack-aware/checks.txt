@@ -1,0 +1,89 @@
+verify-final.log
+> Task :1.20.1-forge:jar
+> Task :1.20.1-forge:remapJar
+> Task :1.21.1-neoforge:jar
+> Task :1.21.1-neoforge:remapJar
+> Task :26.1.2-neoforge:jarJar NO-SOURCE
+> Task :26.1.2-neoforge:jar
+> Task :1.20.1-forge:runTooltipArchitectureTest
+FI architecture passed: R1-R5, layout, class/package/module cycles, client mixins=121
+> Task :1.20.1-forge:runTooltipAbiTest
+Recipe collection ABI: jei-1.20.1-forge-15.20.0.116.jar grid=Legacy roles=false grindstone=false
+Tooltip ABI verified: jei-1.20.1-forge-15.20.0.116.jar prefix=#
+Recipe collection ABI: jei-1.20.1-forge-15.74.0.228.jar grid=Modern roles=true grindstone=true
+Tooltip ABI verified: jei-1.20.1-forge-15.74.0.228.jar prefix=$
+TooltipAbiTest passed
+> Task :1.21.1-neoforge:runTooltipArchitectureTest
+FI architecture passed: R1-R5, layout, class/package/module cycles, client mixins=121
+> Task :1.21.1-neoforge:runTooltipAbiTest
+Recipe collection ABI: jei-1.21.1-neoforge-19.76.1.484.jar grid=Modern roles=true grindstone=false
+Tooltip ABI verified: jei-1.21.1-neoforge-19.76.1.484.jar prefix=$
+TooltipAbiTest passed
+> Task :26.1.2-neoforge:runTooltipArchitectureTest
+FI architecture passed: R1-R5, layout, class/package/module cycles, client mixins=116
+> Task :26.1.2-neoforge:runTooltipAbiTest
+Recipe collection ABI: jei-26.1.2-neoforge-29.43.0.106.jar grid=Modern roles=true grindstone=false
+Tooltip ABI verified: jei-26.1.2-neoforge-29.43.0.106.jar prefix=$
+TooltipAbiTest passed
+> Task :1.20.1-forge:runTooltipRecipeLifecycleTest
+TooltipRecipeLifecycleTest passed
+> Task :1.21.1-neoforge:runTooltipRecipeLifecycleTest
+TooltipRecipeLifecycleTest passed
+> Task :26.1.2-neoforge:runTooltipRecipeLifecycleTest
+TooltipRecipeLifecycleTest passed
+> Task :1.20.1-forge:runTooltipBackendTest
+TooltipBackendTest passed: 1060 native substring comparisons
+> Task :1.21.1-neoforge:runTooltipBackendTest
+TooltipBackendTest passed: 1060 native substring comparisons
+> Task :26.1.2-neoforge:runTooltipBackendTest
+TooltipBackendTest passed: 1060 native substring comparisons
+> Task :1.20.1-forge:runTooltipPipelineTest
+TooltipPipelineTest passed: queue, bytes, drain, cancellation acknowledgement, failure, idle restart
+> Task :1.21.1-neoforge:runTooltipPipelineTest
+TooltipPipelineTest passed: queue, bytes, drain, cancellation acknowledgement, failure, idle restart
+> Task :26.1.2-neoforge:runTooltipPipelineTest
+TooltipPipelineTest passed: queue, bytes, drain, cancellation acknowledgement, failure, idle restart
+> Task :1.20.1-forge:runTooltipBuildGateTest
+TooltipBuildGateTest passed
+> Task :1.21.1-neoforge:runTooltipBuildGateTest
+TooltipBuildGateTest passed
+> Task :26.1.2-neoforge:runTooltipBuildGateTest
+TooltipBuildGateTest passed
+> Task :1.20.1-forge:runTooltipStartupThreadGuardTest
+TooltipStartupThreadGuardTest passed
+> Task :1.21.1-neoforge:runTooltipStartupThreadGuardTest
+TooltipStartupThreadGuardTest passed
+> Task :26.1.2-neoforge:runTooltipStartupThreadGuardTest
+TooltipStartupThreadGuardTest passed
+BUILD SUCCESSFUL in 1m 14s
+
+abi-ordered.log
+> Task :1.20.1-forge:jar
+> Task :1.20.1-forge:remapJar
+> Task :1.21.1-neoforge:jar
+> Task :1.21.1-neoforge:remapJar
+> Task :26.1.2-neoforge:jarJar NO-SOURCE
+> Task :26.1.2-neoforge:jar
+> Task :1.20.1-forge:runTooltipArchitectureTest
+FI architecture passed: R1-R5, layout, class/package/module cycles, client mixins=121
+> Task :1.20.1-forge:runTooltipAbiTest
+Recipe collection ABI: jei-1.20.1-forge-15.20.0.116.jar grid=Legacy roles=false grindstone=false
+Tooltip ABI verified: jei-1.20.1-forge-15.20.0.116.jar prefix=#
+Recipe collection ABI: jei-1.20.1-forge-15.74.0.228.jar grid=Modern roles=true grindstone=true
+Tooltip ABI verified: jei-1.20.1-forge-15.74.0.228.jar prefix=$
+TooltipAbiTest passed
+> Task :1.21.1-neoforge:runTooltipArchitectureTest
+FI architecture passed: R1-R5, layout, class/package/module cycles, client mixins=121
+> Task :1.21.1-neoforge:runTooltipAbiTest
+Recipe collection ABI: jei-1.21.1-neoforge-19.76.1.484.jar grid=Modern roles=true grindstone=false
+Tooltip ABI verified: jei-1.21.1-neoforge-19.76.1.484.jar prefix=$
+TooltipAbiTest passed
+> Task :26.1.2-neoforge:runTooltipArchitectureTest
+FI architecture passed: R1-R5, layout, class/package/module cycles, client mixins=116
+> Task :26.1.2-neoforge:runTooltipAbiTest
+Recipe collection ABI: jei-26.1.2-neoforge-29.43.0.106.jar grid=Modern roles=true grindstone=false
+Tooltip ABI verified: jei-26.1.2-neoforge-29.43.0.106.jar prefix=$
+TooltipAbiTest passed
+> Task :1.20.1-forge:runTooltipRecipeLifecycleTest
+TooltipRecipeLifecycleTest passed
+BUILD SUCCESSFUL in 57s

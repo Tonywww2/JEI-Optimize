@@ -17,12 +17,17 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipFile;
 
 public final class TooltipAbiTest {
     public static void main(String[] arguments) throws IOException {
         verifySelectionCleanup();
+        check(com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState.foreignStartupId("JEAsync")
+            && com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState.foreignStartupId("jei_async")
+            && !com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState.foreignStartupId("jei"),
+            "async lifecycle ownership");
         verifyEarlyConfigMigration();
         TooltipStartupAbiTest.verify();
         var flags = EarlyMixinConfig.parse(java.util.List.of(
@@ -35,6 +40,8 @@ public final class TooltipAbiTest {
             && !flags.containsKey("async.parallelVanillaRecipes"), "early flags honor section and default");
         TooltipRecipeCatalystAbiTest.verify();
         TooltipReturnCallbackAbiTest.verify();
+        verifyRecipeIndexGetters();
+        verifyFrameLimiterHook();
         verifyPluginCallbackRoutingContract();
         verifyLegacyGridRefreshContract();
         verifyRecipeBookmarkIconContract();
@@ -118,6 +125,13 @@ public final class TooltipAbiTest {
             }
             try (ZipFile archive = new ZipFile(argument)) {
                 TooltipRecipeCatalystAbiTest.verifyArchive(archive);
+                if (argument.endsWith("jei-1.21.1-neoforge-19.76.1.484.jar")) {
+                    String collect = "mezz/jei/library/recipes/collect/";
+                    String variant = RecipeIndexContract.select(
+                        readOptionalClass(archive, collect + "IngredientToRecipesMap.class"),
+                        readOptionalClass(archive, collect + "IngredientUidIndex.class"));
+                    check("Exact".equals(variant), "JEI 19.76.1.484 must select the two-argument recipe getter");
+                }
                 verifyRepresentativeRecipeContracts(archive, argument);
                 verifyLegacyLayoutTicks(archive, argument);
                 TooltipReturnCallbackAbiTest.verifyArchive(archive);
@@ -128,6 +142,25 @@ public final class TooltipAbiTest {
                         new ClassReader(source).accept(caller, 0);
                         TooltipStartupAbiTest.verifyArchive(
                             readOptionalClass(archive, "mezz/jei/library/startup/JeiStarter.class"), caller, argument);
+                        if (argument.endsWith("15.74.0.228.jar") || argument.endsWith("15.20.0.116.jar")
+                            || argument.endsWith("29.43.0.106.jar") || argument.endsWith("19.76.1.484.jar")) {
+                            verifyStructuralHooks(archive, argument);
+                            verifyRecipeCollection(archive, argument);
+                            var loader = readOptionalClass(archive, "mezz/jei/library/load/PluginLoader.class");
+                            var api = readOptionalClass(archive, "mezz/jei/api/IModPlugin.class");
+                            var starter = readOptionalClass(archive, "mezz/jei/library/startup/JeiStarter.class");
+                            check(PluginStageContract.categories(loader, caller), "verified category dispatch " + argument);
+                            var empty = PluginStageContract.emptyStages(api, loader, starter);
+                            check(empty.containsKey("Registering item subtypes") && empty.containsKey("Registering fluid subtypes"),
+                                "verified subtype dispatch " + argument);
+                            if (argument.endsWith("15.74.0.228.jar")) {
+                                check(empty.containsKey("Configuring JEI"), "ALI config callback");
+                            }
+                            var method = api.methods.stream().filter(m -> m.name.equals("registerItemSubtypes")).findFirst().orElseThrow();
+                            method.instructions.insert(new org.objectweb.asm.tree.InsnNode(Opcodes.NOP));
+                            check(!PluginStageContract.emptyStages(api, loader, starter).containsKey("Registering item subtypes"),
+                                "modified default callback rejected");
+                        }
                         check(JeiOptMixinPlugin.hasPluginCallbackRoutingContract(caller),
                             "released callback argument routing " + argument);
                         check(JeiOptMixinPlugin.hasPluginTimerEndContract(caller),
@@ -454,6 +487,68 @@ public final class TooltipAbiTest {
         check(!JeiOptMixinPlugin.hasLegacyStartupGridRefreshContract(grid), "unrelated side effects are not deferred");
     }
 
+    private static void verifyFrameLimiterHook() throws IOException {
+        String owner = "net/minecraft/client/FramerateLimiter";
+        if (TooltipAbiTest.class.getResource("/" + owner + ".class") == null) {
+            return; // Earlier clients use the RenderSystem limiter.
+        }
+        var mc = new ClassNode();
+        var hook = new ClassNode();
+        try (var game = TooltipAbiTest.class.getResourceAsStream("/net/minecraft/client/Minecraft.class");
+             var mixin = TooltipAbiTest.class.getResourceAsStream(
+                 "/com/tonywww/jeioptimize/platform/mixin/ClientTickHookMixin.class")) {
+            new ClassReader(game).accept(mc, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            new ClassReader(mixin).accept(hook, ClassReader.SKIP_CODE);
+        }
+        var handler = hook.methods.stream().filter(m -> m.name.equals("jeiOptimize$beforeLimit")).findFirst().orElseThrow();
+        var modifier = handler.visibleAnnotations.stream()
+            .filter(a -> a.desc.endsWith("/ModifyArg;")).findFirst().orElseThrow();
+        Object selectors = modifier.values.get(modifier.values.indexOf("method") + 1);
+        for (var method : mc.methods) {
+            for (var op : method.instructions) {
+                if (op instanceof MethodInsnNode call && call.owner.equals(owner)
+                    && call.name.equals("limitDisplayFPS") && call.desc.equals("(I)V")) {
+                    check(List.of(method.name + method.desc).equals(selectors),
+                        "frame slack must target the actual limiter caller " + method.name);
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("Client has no known frame limiter call");
+    }
+
+    private static void verifyRecipeIndexGetters() throws IOException {
+        // The 1.21.1 remapper used to bind all three handlers to get(Object) from the compile classpath.
+        String remapped = System.getProperty("jet.abi.remappedJar");
+        var descriptors = Map.of("Legacy", RecipeIndexContract.LEGACY_GET,
+            "Exact", RecipeIndexContract.EXACT_GET, "Grouped", RecipeIndexContract.GROUPED_GET);
+        try (ZipFile jar = remapped == null ? null : new ZipFile(remapped)) {
+            for (var variant : descriptors.entrySet()) {
+                String path = "com/tonywww/jeioptimize/platform/mixin/SharedRecipeIndexMixin$" + variant.getKey() + ".class";
+                ClassNode mixin;
+                if (jar != null) {
+                    mixin = readOptionalClass(jar, path);
+                    check(mixin != null, "Missing " + path + " in " + remapped);
+                } else {
+                    try (InputStream source = TooltipAbiTest.class.getResourceAsStream("/" + path)) {
+                        check(source != null, "Missing " + path);
+                        mixin = new ClassNode();
+                        new ClassReader(source).accept(mixin, ClassReader.SKIP_CODE);
+                    }
+                }
+                var handler = mixin.methods.stream().filter(method -> method.name.equals("jet$get")).findFirst().orElseThrow();
+                var inject = handler.visibleAnnotations.stream().filter(annotation -> annotation.desc.equals(
+                    "Lorg/spongepowered/asm/mixin/injection/Inject;")).findFirst().orElseThrow();
+                String descriptor = variant.getValue();
+                check(List.of("get" + descriptor).equals(inject.values.get(inject.values.indexOf("method") + 1)),
+                    path + " must target get" + descriptor);
+                check(handler.desc.equals(descriptor.replace(")Ljava/util/List;",
+                    "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;)V")),
+                    path + " callback must accept the selected JEI getter arguments");
+            }
+        }
+    }
+
     private static void verifyPluginCallbackRoutingContract() throws IOException {
         String descriptor = "(Ljava/lang/String;Ljava/util/List;Ljava/util/function/Consumer;)V";
         check(!JeiOptMixinPlugin.hasPluginCallbackRoutingContract(null), "missing plugin caller rejected");
@@ -648,8 +743,26 @@ public final class TooltipAbiTest {
         }
         String kind = argument.substring(0, separator);
         Path path = Path.of(argument.substring(separator + 1));
+        if ("jec".equals(kind)) {
+            try {
+                com.tonywww.jeioptimize.platform.index.client.TooltipJecSearchBuildTest.main(new String[]{path.toString()});
+            } catch (Exception failure) {
+                throw new IOException("Could not inspect " + path, failure);
+            }
+            return true;
+        }
+        if ("publication".equals(kind)) {
+            TooltipPublicationCallbackContractTest.main(new String[]{path.toString()});
+            return true;
+        }
         Map<String, ClassNode> targets = new HashMap<>();
         try (ZipFile archive = new ZipFile(path.toFile())) {
+            if (kind.equals("create")) {
+                check(CreateExclusionContract.supports(
+                    readOptionalClass(archive, "com/simibubi/create/compat/jei/CreateJEI$CategoryBuilder.class"),
+                    readOptionalClass(archive, "com/simibubi/create/compat/jei/CreateJEI.class")), "Create cooking exclusions");
+                return true;
+            }
             String prefix = switch (kind) {
                 case "minecolonies" -> "com/minecolonies/";
                 case "irons-supported", "irons-unsupported" -> "io/redspace/ironsspellbooks/";
@@ -932,6 +1045,114 @@ public final class TooltipAbiTest {
             check(anvilSupported, "NeoForge 1.21.1 anvil representative contract " + argument);
             check(grindstoneSupported, "NeoForge 1.21.1 grindstone representative contract " + argument);
         }
+    }
+
+    private static void verifyStructuralHooks(ZipFile archive, String argument) throws IOException {
+        if (!argument.endsWith("15.20.0.116.jar") && !argument.endsWith("15.74.0.228.jar")
+            && !argument.endsWith("29.43.0.106.jar")) return;
+        var cache = new HashMap<String, ClassNode>();
+        java.util.function.Function<String, ClassNode> jei = name -> cache.computeIfAbsent(name, key -> {
+            try {
+                return readOptionalClass(archive, key.replace('.', '/') + ".class");
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+        var manager = jei.apply("mezz.jei.library.recipes.RecipeManagerInternal");
+        check(RecipeTraceContract.entry(manager), "recipe entry shape " + argument);
+        check(RecipeTraceContract.visibleOrder(jei.apply("mezz.jei.gui.ingredients.IngredientFilter")),
+            "visible ordered elements before type filtering " + argument);
+        check(RecipeTraceContract.cost("$Layout", jei.apply("mezz.jei.library.util.IngredientSupplierHelper"), true, true),
+            "single native layout call " + argument);
+        var table = jei.apply("mezz.jei.library.recipes.collect.RecipeIngredientTable");
+        var stations = jei.apply("mezz.jei.library.recipes.collect."
+            + (argument.endsWith("29.43.0.106.jar") ? "RecipeIngredientRoleMap" : "RecipeMap"));
+        check(RecipeTraceContract.station(stations), "category station binding " + argument);
+        if (argument.endsWith("15.20.0.116.jar")) {
+            check(RecipeTraceContract.legacy(jei), "legacy UID local slots");
+            check(!RecipeTraceContract.reader(table, false) && !RecipeTraceContract.reader(table, true),
+                "do not bind typed readers to a legacy map");
+            var map = jei.apply("mezz.jei.library.recipes.collect.RecipeMap");
+            var uid = map.methods.stream().filter(m -> m.name.equals("getIngredientUid")).findFirst().orElseThrow();
+            uid.instructions.insert(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ASTORE, 3));
+            check(!RecipeTraceContract.legacy(jei), "changed local layout disables the legacy observer");
+            return;
+        }
+        boolean grouped = argument.endsWith("29.43.0.106.jar");
+        if (!grouped) {
+            check(RecipeTraceContract.vanilla(jei.apply("mezz.jei.library.plugins.vanilla.VanillaPlugin")),
+                "vanilla category timing boundaries");
+        }
+        check(RecipeTraceContract.reader(table, grouped) && !RecipeTraceContract.reader(table, !grouped),
+            "select only the matching lookup overload " + argument);
+        check(RecipeTraceContract.cost("$Typed", jei.apply("mezz.jei.library.recipes.collect."
+            + (grouped ? "RecipeIngredientRoleMap" : "RecipeMap")), true, true), "typed UID writes " + argument);
+        if (!grouped) return;
+        // Optional fixtures are existing archives. No class initialization or loader is needed.
+        for (String variable : List.of("JET_ABI_MC26", "JET_ABI_MEZZ_CONFIG")) {
+            String extra = System.getenv(variable);
+            if (extra == null || extra.isBlank()) continue;
+            try (ZipFile dependency = new ZipFile(extra)) {
+                java.util.function.Function<String, ClassNode> resolve = name -> {
+                    if (name.startsWith("mezz.jei.")) return jei.apply(name);
+                    try {
+                        return readOptionalClass(dependency, name.replace('.', '/') + ".class");
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                };
+                if (variable.equals("JET_ABI_MC26")) {
+                    check(DirectSupplierContract.craft(resolve), "standard crafting extension and display");
+                    check(DirectSupplierContract.cooking(resolve), "standard cooking category and fuel");
+                    var def = jei.apply("mezz.jei.library.plugins.vanilla.crafting.CraftingCategoryExtension");
+                    def.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "setRecipe", "()V", null, null));
+                    check(!DirectSupplierContract.craft(resolve), "non-default category extension rejected");
+                    def.methods.remove(def.methods.size() - 1);
+                } else {
+                    check(CategoryVisibilityContract.supports(resolve), "synchronous category enumeration");
+                    var config = resolve.apply("net.mezzdev.config.sorting.SortingConfig");
+                    check(CategoryVisibilityContract.profile(config), "single sorting snapshot write");
+                    var visible = jei.apply("mezz.jei.library.config.RecipeCategorySortingConfig").methods.stream()
+                        .filter(m -> m.name.equals("getRecipeCategoryString")).findFirst().orElseThrow();
+                    visible.instructions.insert(new InsnNode(Opcodes.NOP));
+                    check(!CategoryVisibilityContract.supports(resolve), "unknown category string factory rejected");
+                }
+            }
+        }
+    }
+
+    private static void verifyRecipeCollection(ZipFile archive, String argument) throws IOException {
+        String builder = "mezz/jei/library/gui/recipes/supplier/builder/";
+        boolean roles = RecipeCollectionContract.supportsRoles(
+            readOptionalClass(archive, builder + "IngredientSupplierBuilder.class"),
+            readOptionalClass(archive, builder + "IngredientSlotBuilder.class"));
+        var grid = readOptionalClass(archive, "mezz/jei/library/gui/helpers/CraftingGridHelper.class");
+        String variant = RecipeCollectionContract.gridVariant(grid, name -> {
+            try {
+                return readOptionalClass(archive, name.replace('.', '/') + ".class");
+            } catch (IOException error) {
+                throw new java.io.UncheckedIOException(error);
+            }
+        });
+        boolean stone = GrindstoneCandidateContract.supports(readOptionalClass(archive,
+            "mezz/jei/library/plugins/vanilla/grindstone/GrindstoneRecipeMaker.class"));
+        System.out.println("Recipe collection ABI: " + Path.of(argument).getFileName()
+            + " grid=" + variant + " roles=" + roles + " grindstone=" + stone);
+        boolean legacy = argument.endsWith("15.20.0.116.jar");
+        TooltipTemporaryRecipeUidTest.verify(archive, !legacy);
+        if (legacy || argument.endsWith("15.74.0.228.jar")) {
+            var manager = readOptionalClass(archive, "mezz/jei/library/ingredients/IngredientManager.class");
+            var info = readOptionalClass(archive, "mezz/jei/library/ingredients/IngredientInfo.class");
+            check(PublicationCallbackContract.orderedTypedView(manager, info) == !legacy, "typed projection " + argument);
+            if (!legacy) {
+                var projection = info.methods.stream().filter(m -> m.name.equals("getAllIngredients")).findFirst().orElseThrow();
+                projection.instructions.insert(new InsnNode(Opcodes.NOP));
+                check(!PublicationCallbackContract.orderedTypedView(manager, info), "changed typed projection rejected");
+            }
+        }
+        check((legacy ? "Legacy" : "Modern").equals(variant), "crafting grid " + argument);
+        check(roles == !legacy, "role collection " + argument);
+        check(stone == argument.endsWith("15.74.0.228.jar"), "grindstone candidates " + argument);
     }
 
     private static ClassNode readOptionalClass(ZipFile archive, String entryName) throws IOException {

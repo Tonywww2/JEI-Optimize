@@ -27,9 +27,23 @@ public final class SharedTextStorage
         storage = (ISearchStorage<SharedTexts.Elements<T>>) empty;
     }
 
+    void reserve(String text) {
+        texts.reserve(text, storage::put);
+    }
+
+    int bound() {
+        return texts.bound();
+    }
+
     @Override
     public void put(String text, T value) {
-        texts.put(text, value, storage::put);
+        if (!texts.hasReservations()) {
+            texts.put(text, value, storage::put);
+        } else if (!texts.bind(text, value)) {
+            // A live alias or a dynamic display name. Keep a single native tree, and never grow
+            // the bounded candidate dictionary into a second map of the entire item list.
+            storage.put(text, new SharedTexts.Elements<>(value));
+        }
     }
 
     @Override
@@ -39,12 +53,16 @@ public final class SharedTextStorage
 
     @Override
     public void getAllElements(Consumer<Collection<T>> receiver) {
-        texts.all(receiver);
+        if (texts.hasReservations()) {
+            storage.getAllElements(SharedTexts.expand(receiver));
+        } else {
+            texts.all(receiver);
+        }
     }
 
     @Override
     public String statistics() {
-        return texts.statistics(storage.statistics());
+        return texts.hasReservations() ? storage.statistics() : texts.statistics(storage.statistics());
     }
     //?} else {
     /*private SharedTextStorage() {}

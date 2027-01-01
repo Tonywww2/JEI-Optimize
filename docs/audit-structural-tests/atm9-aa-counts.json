@@ -1,0 +1,191 @@
+{
+  "counts": {
+    "total": [
+      368550,
+      368573
+    ],
+    "diff": {
+      "caupona:frying": [
+        10,
+        11
+      ],
+      "caupona:stew_cooking": [
+        35,
+        34
+      ],
+      "gtceu:superheated_pyrolyzing_oven": [
+        51,
+        49
+      ],
+      "minecolonies:alchemist": [
+        570,
+        595
+      ]
+    }
+  },
+  "batches": {
+    "total": [
+      368636,
+      368659
+    ],
+    "diff": {
+      "caupona:frying": [
+        10,
+        11
+      ],
+      "caupona:stew_cooking": [
+        35,
+        34
+      ],
+      "gtceu:superheated_pyrolyzing_oven": [
+        51,
+        49
+      ],
+      "minecolonies:alchemist": [
+        570,
+        595
+      ]
+    }
+  },
+  "writes": {
+    "total": [
+      5671259,
+      5648536
+    ],
+    "diff": {
+      "caupona:frying": [
+        20,
+        22
+      ],
+      "caupona:stew_cooking": [
+        84,
+        82
+      ],
+      "gtceu:apiary_i": [
+        3164,
+        3163
+      ],
+      "gtceu:apiary_ii": [
+        351264,
+        351232
+      ],
+      "gtceu:arc_furnace_recycling": [
+        22980,
+        22981
+      ],
+      "gtceu:superheated_pyrolyzing_oven": [
+        5790,
+        5022
+      ],
+      "immersiveengineering:arc_recycling": [
+        3971,
+        3972
+      ],
+      "immersiveengineering:bottling_machine": [
+        119208,
+        97208
+      ],
+      "jeresources:villager": [
+        707,
+        708
+      ],
+      "minecolonies:alchemist": [
+        1726,
+        1801
+      ]
+    }
+  },
+  "roles": {
+    "total": [
+      9153775,
+      9131050
+    ],
+    "diff": {
+      "caupona:frying": [
+        20,
+        22
+      ],
+      "caupona:stew_cooking": [
+        84,
+        82
+      ],
+      "gtceu:apiary_i": [
+        3164,
+        3163
+      ],
+      "gtceu:apiary_ii": [
+        396414,
+        396382
+      ],
+      "gtceu:superheated_pyrolyzing_oven": [
+        5790,
+        5022
+      ],
+      "immersiveengineering:arc_recycling": [
+        3971,
+        3972
+      ],
+      "immersiveengineering:bottling_machine": [
+        119208,
+        97208
+      ],
+      "minecolonies:alchemist": [
+        1781,
+        1856
+      ]
+    }
+  },
+  "focus": {
+    "total": [
+      5350,
+      5347
+    ],
+    "diff": {
+      "OUTPUT immersiveengineering:arc_recycling": [
+        77,
+        74
+      ]
+    }
+  },
+  "raw": {
+    "total": [
+      10688,
+      10682
+    ],
+    "diff": {
+      "OUTPUT immersiveengineering:arc_recycling": [
+        154,
+        148
+      ]
+    }
+  },
+  "items": {
+    "total": [
+      2251,
+      2253
+    ],
+    "diff": {
+      "domum_ornamentum:fancy_door/1": [
+        0,
+        2
+      ]
+    }
+  },
+  "gaps": {
+    "total": [
+      86,
+      86
+    ],
+    "diff": {}
+  },
+  "gaps_by_run": [
+    {
+      "utilitix:advanced_brewery": 2,
+      "generatorgalore:solid_fuels": 84
+    },
+    {
+      "utilitix:advanced_brewery": 2,
+      "generatorgalore:solid_fuels": 84
+    }
+  ]
+}

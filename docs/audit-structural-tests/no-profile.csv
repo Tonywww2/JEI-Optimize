@@ -1,0 +1,3 @@
+label,world_to_sidebar_ms,jei_kubejs_ms,kubejs_frame_ms,overlap_ms,sidebar_log_offset_ms,iron_ms,iron_count,queries,phase_events
+plain_old1,21798.567,709.400,729.110,709.400,1.033,0.971,445,120,0
+plain_new1,20246.884,647.000,656.815,647.000,0.440,2.573,445,120,0

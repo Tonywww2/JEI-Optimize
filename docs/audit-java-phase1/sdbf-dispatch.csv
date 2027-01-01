@@ -1,0 +1,10 @@
+group,phase,log_outer_ms,jfr_callbacks,jfr_client_callbacks,jfr_callback_body_sum_ms,outer_minus_bodies_ms
+sdbf-before,Configuring JEI,858.9,96,1,3.1,855.8
+sdbf-before,Registering item subtypes,1553,96,1,65.7,1487.3
+sdbf-before,Registering fluid subtypes,1622,96,1,1.9,1620.1
+sdbf-before,Registering categories,3356,96,96,430.8,2925.2
+sdbf-after,Configuring JEI,1276,96,1,6.6,1269.4
+sdbf-after,Registering item subtypes,1954,96,1,151.5,1802.5
+sdbf-after,Registering fluid subtypes,1283,96,1,2.6,1280.4
+sdbf-after,Registering categories,5049,96,96,657.9,4391.1
+sdbf-after,Registering recipes,8383,96,3,7757.1,625.9

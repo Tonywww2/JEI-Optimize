@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class TooltipStartupThreadGuardTest {
     public static void main(String[] arguments) throws Exception {
+        verifySharedFrameBudget();
         verifyNoThreadLocalLookup();
         verifyIndependentBuilds();
         check(!JeiOptExecutors.isJeiStartThread(), "caller is not the startup thread");
@@ -29,6 +30,7 @@ public final class TooltipStartupThreadGuardTest {
             verifySuccessAndFailure(generation);
             verifyCancellationAndReplacement(generation);
             verifyTickCancellation(generation);
+            verifyFrameBudget(generation);
             verifyContinuation(generation);
             verifyQueuedCancellation(generation);
             verifyWorkerShutdown(generation, false);
@@ -39,6 +41,111 @@ public final class TooltipStartupThreadGuardTest {
         }
         check(!JeiOptExecutors.isJeiStartThread(), "caller remains outside startup after teardown");
         System.out.println("TooltipStartupThreadGuardTest passed");
+    }
+
+    private static void verifySharedFrameBudget() {
+        var budget = new ClientFrameBudget();
+        check(budget.claim(0, 60, false, true) == ClientFrameBudget.SLICE, "no frame fallback");
+        budget.enter(false, 50);
+        check(budget.remaining(10_000_000) == 0 && budget.claim(50, 60, false, true) == ClientFrameBudget.YIELD,
+            "standalone render-only frame cannot consume tick work");
+        budget.leave();
+        budget.enter(true, 100);
+        long frame = budget.id();
+        check(budget.claim(100, 60, false, true) == 2_000_000L, "normal callback slice");
+        budget.account(3_000_000);
+        check(budget.remaining(10_000_000) == 7_000_000, "first tick cost");
+        budget.enter(false, 200);
+        check(budget.remaining(10_000_000) == 0 && budget.id() == frame, "nested rendering cannot spend more");
+        budget.leave();
+        check(budget.claim(300, 60, false, true) == ClientFrameBudget.YIELD, "catch-up tick shares frame");
+        budget.account(8_000_000);
+        check(budget.remaining(10_000_000) == 0, "overspend clamps");
+        budget.leave();
+        for (int i = 0; i < 3; i++) {
+            budget.enter(true, 0);
+            check(budget.id() != frame, "outer frame advances");
+            check(budget.previousSpent() == (i == 0 ? 11_000_000 : 0), "record all drains once per frame");
+            long granted = budget.claim(10_000_000, 120, true, true);
+            check(granted == (i == 2 ? 1 : ClientFrameBudget.YIELD), "late frames eventually make progress");
+            check(budget.claim(10_000_001, 120, true, true) == ClientFrameBudget.YIELD, "no recharge");
+            budget.leave();
+        }
+        budget.enter(true, 10);
+        check(budget.claim(10, 60, true, true) == 4_000_000L, "atomic window");
+        budget.leave();
+        budget.enter(true, 0);
+        check(budget.claim(1_000_000, 160, true, true) == ClientFrameBudget.COMMIT, "160 Hz atomic window");
+        budget.leave();
+        budget.enter(true, 0);
+        check(budget.claim(4_000_000, 160, false, true) == 1_312_500L, "scaled callback reserve");
+        budget.leave();
+        for (boolean enabled : new boolean[]{false, true}) {
+            budget.resetWork();
+            int waits = enabled ? 1 : 2;
+            for (int i = 0; i <= waits; i++) {
+                budget.enter(true, 0);
+                long grant = budget.claim(7_000_000, 160, false, enabled);
+                check(grant == (i < waits ? ClientFrameBudget.YIELD : enabled ? 500_000L : 250_000L),
+                    "bounded progress for required tick callbacks");
+                check(budget.claim(7_000_001, 160, false, enabled) == ClientFrameBudget.YIELD, "no second grant");
+                budget.leave();
+            }
+        }
+    }
+
+    private static void verifyFrameBudget(long generation) {
+        check(ClientFrameBudget.extraBudget(0, 60, 10) == 8_000_000L, "frame cap");
+        check(ClientFrameBudget.extraBudget(0, 60, 3) == 3_000_000L, "user cap");
+        check(ClientFrameBudget.extraBudget(13_000_000L, 60, 10) == 0, "long frame");
+        check(ClientFrameBudget.extraBudget(0, 30, 10) == 8_000_000L, "low cap does not increase the budget");
+        check(ClientFrameBudget.extraBudget(5_000_000L, 120, 10) == 2_708_333L, "120 Hz partial slice");
+        check(ClientFrameBudget.extraBudget(5_480_000L, 160, 10) == 370_000L, "160 Hz short slice");
+        check(ClientFrameBudget.extraBudget(5_568_750L, 160, 10) == 0, "skip at the minimum slice");
+        check(ClientFrameBudget.extraBudget(2_500_000L, 240, 10) == 1_266_666L, "240 Hz partial slice");
+        check(ClientFrameBudget.extraBudget(-1, 160, 10) == 0, "invalid elapsed time");
+        check(ClientFrameBudget.extraBudget(0, 160, 0) == 0, "zero user budget");
+        for (int fps : new int[]{60, 90, 120, 144, 160, 165, 200, 240, 259}) {
+            long period = 1_000_000_000L / fps;
+            long cap = 480_000_000L / fps;
+            check(ClientFrameBudget.extraBudget(0, fps, 10) == cap, "scaled cap");
+            check(ClientFrameBudget.extraBudget(0, fps, 1) == 1_000_000L, "smaller user cap");
+            check(ClientFrameBudget.extraBudget(period, fps, 10) == 0, "saturated frames never borrow");
+            long previous = cap;
+            for (long used = 0; used <= period; used += 50_000) {
+                long grant = ClientFrameBudget.extraBudget(used, fps, 10);
+                check(grant >= 0 && grant <= previous, "budget decreases as the frame fills");
+                check(grant == 0 || used + grant + 400_000L <= period, "client reserve protected");
+                previous = grant;
+            }
+        }
+        check(ClientFrameBudget.extraBudget(0, 260, 10) == 0, "uncapped frame");
+        check(ClientFrameBudget.extraBudget(0, 0, 10) == 0, "invalid limiter");
+        var steps = new StringBuilder();
+        JeiOptClientTickQueue.enqueueIndex(generation, null, () -> {
+            steps.append('a');
+            check(JeiOptClientTickQueue.inExtraFrame(), "frame context");
+            return true;
+        });
+        JeiOptClientTickQueue.enqueue(() -> { steps.append('b'); });
+        JeiOptClientTickQueue.enqueueIndex(generation, null, () -> { steps.append('c'); return true; });
+        JeiOptClientTickQueue.drainFrame(Long.MAX_VALUE);
+        JeiOptClientTickQueue.drainFrame(Long.MAX_VALUE);
+        check("a".contentEquals(steps), "frame must respect tick barriers");
+        JeiOptClientTickQueue.drain(2, Long.MAX_VALUE);
+        check("abc".contentEquals(steps), "preserve order");
+        var cancelled = new CompletableFuture<Void>();
+        JeiOptClientTickQueue.enqueueIndex(generation, cancelled, "extract", () -> {
+            throw new AssertionError("cancelled extraction ran");
+        });
+        cancelled.cancel(false);
+        JeiOptClientTickQueue.enqueueIndex(generation, null, "prepare-text", () -> {
+            JeiOptClientTickQueue.processed(3);
+            steps.append('d');
+            return true;
+        });
+        JeiOptClientTickQueue.drainFrame(Long.MAX_VALUE);
+        check("abcd".contentEquals(steps) && !JeiOptClientTickQueue.inExtraFrame(), "named steps preserve ownership");
     }
 
     private static void verifyIndependentBuilds() {

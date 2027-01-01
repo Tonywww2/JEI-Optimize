@@ -16,6 +16,7 @@ public final class JeiOptStartupProgressState {
     private static boolean buildRegistered;
     private static int preparingBuilds;
     private static int pendingInstallations;
+    private static double callbackProgress;
     private static boolean runtimeComplete;
     private static CompletableFuture<Void> publication = ALREADY_PUBLISHED;
 
@@ -35,6 +36,7 @@ public final class JeiOptStartupProgressState {
             buildRegistered = false;
             preparingBuilds = 0;
             pendingInstallations = 0;
+            callbackProgress = 0;
             runtimeComplete = false;
             publication = new CompletableFuture<>();
         }
@@ -130,6 +132,15 @@ public final class JeiOptStartupProgressState {
         toComplete.complete(null);
     }
 
+    public static void runtimeCallbacks(long expectedGeneration, int completed, int count) {
+        synchronized (LOCK) {
+            if (generation == expectedGeneration && inactive == null && pendingInstallations == 0) {
+                stage = Stage.PUBLISHED;
+                callbackProgress = count == 0 ? 1.0 : (double) completed / count;
+            }
+        }
+    }
+
     public static void markRuntimeComplete(long expectedGeneration) {
         CompletableFuture<Void> toComplete = null;
         synchronized (LOCK) {
@@ -174,6 +185,7 @@ public final class JeiOptStartupProgressState {
             buildRegistered = false;
             preparingBuilds = 0;
             pendingInstallations = 0;
+            callbackProgress = 0;
             runtimeComplete = false;
             inactive = new Snapshot(stage, 0, 0, 0);
             toCancel = publication;
@@ -194,7 +206,7 @@ public final class JeiOptStartupProgressState {
             return cached;
         }
         synchronized (LOCK) {
-            return new Snapshot(stage, completedChunks, totalChunks, totalIngredients);
+            return new Snapshot(stage, completedChunks, totalChunks, totalIngredients, callbackProgress);
         }
     }
 
@@ -215,7 +227,15 @@ public final class JeiOptStartupProgressState {
         CANCELLED
     }
 
-    public record Snapshot(Stage stage, int completedChunks, int totalChunks, int totalIngredients) {
+    public record Snapshot(Stage stage, int completedChunks, int totalChunks, int totalIngredients, double callbackProgress) {
+        public Snapshot(Stage stage, int completedChunks, int totalChunks, int totalIngredients) {
+            this(stage, completedChunks, totalChunks, totalIngredients, 0);
+        }
+
+        public double displayFraction() {
+            return stage == Stage.PUBLISHED ? 0.90 + 0.09 * callbackProgress : 0.90 * fraction();
+        }
+
         public boolean visible() {
             return stage != Stage.HIDDEN && stage != Stage.CANCELLED;
         }

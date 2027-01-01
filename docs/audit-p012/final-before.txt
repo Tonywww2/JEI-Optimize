@@ -1,0 +1,12 @@
+identity, duplicates, order, compact, late append and batch order OK
+list-write wall=5.121ms cpu=5.859ms allocated=5120832 bytes
+set-write wall=4.030ms cpu=3.906ms allocated=3908416 bytes
+set-write+compact wall=5.439ms cpu=5.859ms allocated=6067896 bytes
+ordered-batches wall=0.270ms cpu=0.326ms allocated=224560 bytes
+names late=79.864ms total=79.866ms allocated=59717400 bytes
+nameIndex query=iron hits=155 fingerprint=7b64dd2d
+nameIndex query=iron ingot hits=0 fingerprint=000004d2
+nameIndex query=plate hits=75 fingerprint=f958c8f2
+nameIndex query=ingot hits=56 fingerprint=4b026ac2
+nameIndex query=diamond hits=80 fingerprint=ade0fb4f
+nameIndex query=not-a-live-iron-candidate hits=0 fingerprint=000004d2

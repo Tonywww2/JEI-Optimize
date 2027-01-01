@@ -15,17 +15,20 @@ final class AdaptiveIndexSchedule implements BooleanSupplier {
 
     void begin() {
         long now = System.nanoTime();
-        begin(now, JeiOptClientTickQueue.sliceDeadline(now));
+        begin(now, JeiOptClientTickQueue.sliceDeadline(now), JeiOptClientTickQueue.inExtraFrame());
     }
 
-    void begin(long now, long limit) {
+    void begin(long now, long limit, boolean extra) {
         boolean late = started != 0 && now - started > 75_000_000L;
         started = now;
         deadline = limit;
         // A callback is indivisible. Protect the end of a slice, but avoid sacrificing an
         // entire tick because of a single expensive tooltip, a collection pause or a long gap.
-        long cap = Math.min(250_000L, Math.max(0L, limit - now) / 16);
-        reserve = Math.min(cap, underPressure || late ? perItem : perItem / 2);
+        long remaining = Math.max(0L, limit - now);
+        // In a sub-tick opportunity just one more tooltip can exhaust the slice.
+        boolean shortExtra = extra && remaining < 2_000_000L;
+        long cap = Math.min(250_000L, remaining / (shortExtra ? 2 : 16));
+        reserve = Math.min(cap, shortExtra || underPressure || late ? perItem : perItem / 2);
     }
 
     @Override

@@ -4,9 +4,9 @@ import java.util.AbstractList;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import java.util.RandomAccess;
 import java.util.function.Consumer;
 
 public final class GtceuRecipeRegistrationBatcher {
@@ -19,75 +19,53 @@ public final class GtceuRecipeRegistrationBatcher {
         if (recipes.size() <= BATCH_SIZE) {
             return List.copyOf(recipes);
         }
-        return new DeferredCopyList<>(recipes);
+        return new BatchSnapshot<>(recipes);
     }
 
-    public static boolean isDeferredCopy(List<?> recipes) {
-        return recipes instanceof DeferredCopyList<?>;
+    public static boolean isBatched(List<?> recipes) {
+        return recipes instanceof BatchSnapshot<?>;
     }
 
     public static <T> int forEachBatch(List<T> recipes, Consumer<List<T>> registrar) {
-        if (!isDeferredCopy(recipes)) {
+        if (!(recipes instanceof BatchSnapshot<T> snapshot)) {
             registrar.accept(recipes);
             return 1;
         }
 
-        int batchCount = 0;
-        List<T> batch = new ArrayList<>(Math.min(BATCH_SIZE, recipes.size()));
-        for (T recipe : recipes) {
-            batch.add(recipe);
-            if (batch.size() == BATCH_SIZE) {
-                registrar.accept(Collections.unmodifiableList(batch));
-                batchCount++;
-                batch = new ArrayList<>(Math.min(BATCH_SIZE, recipes.size() - batchCount * BATCH_SIZE));
-            }
-        }
-        if (!batch.isEmpty()) {
-            registrar.accept(Collections.unmodifiableList(batch));
-            batchCount++;
-        }
-        return batchCount;
+        snapshot.batches.forEach(registrar);
+        return snapshot.batches.size();
     }
 
-    private static final class DeferredCopyList<T> extends AbstractList<T> {
-        private final Collection<? extends T> source;
+    // GTCEu supplies an ordered set. Freeze its order and validate every entry in one traversal
+    // before allowing the first registration callback to touch the category.
+    private static final class BatchSnapshot<T> extends AbstractList<T> implements RandomAccess {
+        private final List<List<T>> batches = new ArrayList<>();
+        private final int size;
 
-        private DeferredCopyList(Collection<? extends T> source) {
+        private BatchSnapshot(Collection<? extends T> source) {
+            int expected = source.size();
+            int count = 0;
+            List<T> batch = null;
             for (T recipe : source) {
-                Objects.requireNonNull(recipe);
+                if (batch == null || batch.size() == BATCH_SIZE) {
+                    batch = new ArrayList<>(Math.min(BATCH_SIZE, Math.max(1, expected - count)));
+                    batches.add(Collections.unmodifiableList(batch));
+                }
+                batch.add(Objects.requireNonNull(recipe));
+                count++;
             }
-            this.source = source;
+            size = count;
         }
 
         @Override
         public T get(int index) {
-            Objects.checkIndex(index, source.size());
-            Iterator<? extends T> iterator = source.iterator();
-            for (int current = 0; current < index; current++) {
-                iterator.next();
-            }
-            return iterator.next();
-        }
-
-        @Override
-        public Iterator<T> iterator() {
-            Iterator<? extends T> iterator = source.iterator();
-            return new Iterator<>() {
-                @Override
-                public boolean hasNext() {
-                    return iterator.hasNext();
-                }
-
-                @Override
-                public T next() {
-                    return iterator.next();
-                }
-            };
+            Objects.checkIndex(index, size);
+            return batches.get(index / BATCH_SIZE).get(index % BATCH_SIZE);
         }
 
         @Override
         public int size() {
-            return source.size();
+            return size;
         }
     }
 }

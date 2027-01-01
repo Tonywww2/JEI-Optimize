@@ -1,0 +1,338 @@
+{
+  "scope": "recipes",
+  "runs": [
+    {
+      "file": "jet-trace-g1-7484812862665924122.tsv",
+      "generation": 1,
+      "counts": {
+        "format": 1,
+        "plugin": 1818,
+        "plugin-result": 1818,
+        "settings": 2,
+        "station": 574,
+        "batch": 1541,
+        "input": 53256,
+        "slot": 354953,
+        "options": 354953,
+        "role": 213024,
+        "write": 103080,
+        "accept": 53256,
+        "link": 2615,
+        "category-decision": 1546,
+        "category-list": 3,
+        "category-entry": 753,
+        "initial-visibility": 43305,
+        "visibility-edit": 1652,
+        "catalog": 24,
+        "stack": 129752,
+        "query": 24,
+        "focus-pass": 2,
+        "focus": 8,
+        "grouped-get": 276,
+        "grouped-get-entry": 3800,
+        "result": 136,
+        "result-entry": 1888,
+        "focus-total": 8,
+        "end": 1
+      },
+      "focus_stack": [
+        "53c0699b6d7fe4e6f141fb6708e04d6af87257adefb02bea85d79e8d2872e9c0"
+      ],
+      "unresolved": {
+        "options": 10206,
+        "role": 52506,
+        "input": 20961,
+        "initial-visibility": 370,
+        "catalog": 1042
+      },
+      "errors": [
+        [
+          "plugin-result",
+          "Registering recipes",
+          "productivebees:productivebees",
+          "java.lang.IllegalStateException"
+        ],
+        "first and last query 0 differ",
+        "first and last query 4 differ",
+        "first and last query 9 differ",
+        "first and last ordered stacks differ for query 0",
+        "first and last ordered stacks differ for query 4",
+        "first and last ordered stacks differ for query 9"
+      ],
+      "declared_minus_inputs": {},
+      "stack_queries": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        11
+      ],
+      "first_last_query_changes": {
+        "0": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "4": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "9": [
+          "ordered",
+          "stack_multiset"
+        ]
+      },
+      "first_last_stack_changes": {
+        "0": {
+          "changed_ordinals": 1,
+          "examples": [
+            {
+              "ordinal": 4998,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 1196656,
+              "last_line": 1261556
+            }
+          ]
+        },
+        "4": {
+          "changed_ordinals": 1,
+          "examples": [
+            {
+              "ordinal": 19,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 1224740,
+              "last_line": 1289640
+            }
+          ]
+        },
+        "9": {
+          "changed_ordinals": 1,
+          "examples": [
+            {
+              "ordinal": 4425,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 1232320,
+              "last_line": 1297220
+            }
+          ]
+        }
+      },
+      "digests": {
+        "environment": "e4cf827da8d5738b40bc8f690790683b24d0e7d09d28a4b540e3708fa5984781",
+        "focus-stack": "44668911382934d7a3f06a6df8b19906b5ddb14eed11c6dc8f48c3b52d643432",
+        "plugins": "2eccd1e5b9fdf31abe6c1d2d8ae525e416619aac1f5f42ea4d985f2a35bc83e7",
+        "stations": "72a6d4884c4a5a9b587b18f35302989b44c6e25fbae644a718aac3eba8ab6295",
+        "registration": "f54206127265c6e5b20fa378820dd15a2ca5bd1c812a3e0297d4d8e7a9c6d35d",
+        "supplier": "f2ab24871fbfe5fee75ef8dc54b9c9b956bcc048355eec0c9239b7cae1c5b5da",
+        "typed-roles": "00c7b2a8f9fa31086af94bc1eb0a7f5f764e062a88a5efde706e2673df70a7da",
+        "postings": "e8308ef08add3043d8b7b5f1b0fde0dfacf808efb0d5cefc7007fe7874360d51",
+        "acceptance": "efa413fe5bcf9c5614262df8aa1a916bac33627aa6007fbc0ff9013493ff056a",
+        "focus-lookup": "ad0c55842104b97c1fbbfb2e544bfff4c659eb42e1cbcc3f4c357ef77129897b",
+        "initial-visibility": "462485654c245e187800c67d17e08c6354521252930b4d5ea3aec67504a31b3d",
+        "visibility-edits": "a99f91fa1902e07880e204e580da5e19b904cceb7c3f2e95e731f73657e241c5",
+        "category-decisions": "e53e93b443f7f1dff099f1d14f486b397b608825fdbc59d9e0782ded16aec801",
+        "category-order": "7e8217b441d04dc11807adce1bce19d20b4680e43e3492a8c596ca95725408e7",
+        "visible-recipes": "997367a0d036cb6483403238c5f72052d6512bb7a2e59126df470db241848e2a",
+        "catalog-order": "25070d9b2ac545804bd28a662f766f00ba289a04741aafb5a4d5bae592e7e94e",
+        "ordered-stacks": "b34fc39d5332f7c0231ff80d5902b48b2fbad0642e9e371bdccc424d496d2cf8",
+        "search": "e0b3fa4618f796550e727a7049b76e026527a883ff6b61da52f210b2ad0957f1"
+      }
+    },
+    {
+      "file": "jet-trace-g1-1889689015609275325.tsv",
+      "generation": 1,
+      "counts": {
+        "format": 1,
+        "plugin": 1818,
+        "plugin-result": 1818,
+        "settings": 2,
+        "station": 574,
+        "batch": 1541,
+        "input": 53256,
+        "slot": 354953,
+        "options": 354953,
+        "role": 213024,
+        "write": 103080,
+        "accept": 53256,
+        "link": 2615,
+        "category-decision": 1546,
+        "category-list": 3,
+        "category-entry": 753,
+        "initial-visibility": 43305,
+        "visibility-edit": 1652,
+        "catalog": 24,
+        "stack": 129752,
+        "query": 24,
+        "focus-pass": 2,
+        "focus": 8,
+        "grouped-get": 276,
+        "grouped-get-entry": 3800,
+        "result": 136,
+        "result-entry": 1888,
+        "focus-total": 8,
+        "end": 1
+      },
+      "focus_stack": [
+        "53c0699b6d7fe4e6f141fb6708e04d6af87257adefb02bea85d79e8d2872e9c0"
+      ],
+      "unresolved": {
+        "options": 10206,
+        "role": 52506,
+        "input": 20961,
+        "initial-visibility": 370,
+        "catalog": 1042
+      },
+      "errors": [
+        [
+          "plugin-result",
+          "Registering recipes",
+          "productivebees:productivebees",
+          "java.lang.IllegalStateException"
+        ],
+        "first and last query 0 differ",
+        "first and last query 4 differ",
+        "first and last query 9 differ",
+        "first and last ordered stacks differ for query 0",
+        "first and last ordered stacks differ for query 4",
+        "first and last ordered stacks differ for query 9"
+      ],
+      "declared_minus_inputs": {},
+      "stack_queries": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        11
+      ],
+      "first_last_query_changes": {
+        "0": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "4": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "9": [
+          "ordered",
+          "stack_multiset"
+        ]
+      },
+      "first_last_stack_changes": {
+        "0": {
+          "changed_ordinals": 1,
+          "examples": [
+            {
+              "ordinal": 4998,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 1196656,
+              "last_line": 1261556
+            }
+          ]
+        },
+        "4": {
+          "changed_ordinals": 1,
+          "examples": [
+            {
+              "ordinal": 19,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 1224740,
+              "last_line": 1289640
+            }
+          ]
+        },
+        "9": {
+          "changed_ordinals": 1,
+          "examples": [
+            {
+              "ordinal": 4425,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 1232320,
+              "last_line": 1297220
+            }
+          ]
+        }
+      },
+      "digests": {
+        "environment": "e4cf827da8d5738b40bc8f690790683b24d0e7d09d28a4b540e3708fa5984781",
+        "focus-stack": "44668911382934d7a3f06a6df8b19906b5ddb14eed11c6dc8f48c3b52d643432",
+        "plugins": "2eccd1e5b9fdf31abe6c1d2d8ae525e416619aac1f5f42ea4d985f2a35bc83e7",
+        "stations": "72a6d4884c4a5a9b587b18f35302989b44c6e25fbae644a718aac3eba8ab6295",
+        "registration": "a5e1021414ab3045f7ebca4c89423bbb2c79385b9dfbe933a3a143205c8614f9",
+        "supplier": "10b29f658558f6b55dc6e7568dc25958903effcda3fee4065d3fc8b1ce6025c5",
+        "typed-roles": "1530497e2a4513aaa1de8c3aad5a86b0e7d28770f0f89cab13c4e8c70432597d",
+        "postings": "b916f5a3d6579c296e3d4c6897761099fe46ca357542718281fe30d43eb3836f",
+        "acceptance": "efa413fe5bcf9c5614262df8aa1a916bac33627aa6007fbc0ff9013493ff056a",
+        "focus-lookup": "ad0c55842104b97c1fbbfb2e544bfff4c659eb42e1cbcc3f4c357ef77129897b",
+        "initial-visibility": "a2faf1b49d6e7e6ed6c643974df03d5160ba6aab4b167826d864b2aa43c5b5ee",
+        "visibility-edits": "a99f91fa1902e07880e204e580da5e19b904cceb7c3f2e95e731f73657e241c5",
+        "category-decisions": "e53e93b443f7f1dff099f1d14f486b397b608825fdbc59d9e0782ded16aec801",
+        "category-order": "7e8217b441d04dc11807adce1bce19d20b4680e43e3492a8c596ca95725408e7",
+        "visible-recipes": "997367a0d036cb6483403238c5f72052d6512bb7a2e59126df470db241848e2a",
+        "catalog-order": "3d1a957e0817babaceb1d5d4a2752acb68f9bd6b450763af67872e925231e6f4",
+        "ordered-stacks": "f3d4735f296a575b4851b896d6acf2f73d786175283a424198446aafb094222e",
+        "search": "23f8c7866dc88988190106963f7c89c50c5963097455288ac0e3c794e1e7de04"
+      }
+    }
+  ],
+  "A/A": {
+    "groups": [
+      "registration",
+      "supplier",
+      "typed-roles",
+      "postings",
+      "initial-visibility",
+      "catalog-order",
+      "ordered-stacks",
+      "search"
+    ],
+    "first_group": "registration",
+    "ordinal": 32101,
+    "left": [
+      613975,
+      "input\t31850\taquaculture:jei_support\tminecraft:crafting\tResourceKey[minecraft:recipe / aquaculture:fish_fillet.tuna]\tnet.minecraft.world.item.crafting.RecipeHolder\t31850"
+    ],
+    "right": [
+      613975,
+      "input\t31850\taquaculture:jei_support\tminecraft:crafting\tResourceKey[minecraft:recipe / aquaculture:fish_fillet.capitaine]\tnet.minecraft.world.item.crafting.RecipeHolder\t31850"
+    ]
+  },
+  "decision": "incomplete coverage or recorded failure",
+  "control_errors": [
+    "A1",
+    "A2"
+  ]
+}

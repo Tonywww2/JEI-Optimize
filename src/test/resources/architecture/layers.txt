@@ -11,6 +11,7 @@ runtime core.runtime core.runtime.client platform.runtime.client
 layer 1b closed Diagnostics
 diagnostics core.diagnostics core.diagnostics.client platform.diagnostics platform.diagnostics.client
 layer 2a closed Features
+candidates platform.compat.candidates
 index core.index core.index.client platform.index.client platform.mixin.accessor.ElementSearchStorageAccessor platform.mixin.accessor.ElementSearchTooltipAccessor
 recipe core.recipe core.recipe.client platform.recipe platform.recipe.client
 ingredients content.ingredients
@@ -18,14 +19,21 @@ ui content.ui platform.ui.client
 layer 2b closed Publication
 publication core.publication.client
 layer 3a closed Integrations
+silentgear platform.mixin.compat.silentgear
+slashblade platform.mixin.compat.slashblade
+nuclearcraft platform.mixin.compat.nuclearcraft platform.compat.nuclearcraft
+kubejs platform.compat.kubejs platform.mixin.compat.kubejs
 ali platform.mixin.compat.ali
 celestialforge compat.celestialforge platform.mixin.compat.celestialforge
+configured compat.configured.client platform.mixin.compat.configured
+create platform.compat.create platform.mixin.compat.create
 embers compat.embers.client platform.mixin.compat.embers
 generatorgalore compat.generatorgalore platform.mixin.compat.generatorgalore
 gtceu compat.gtceu platform.mixin.compat.gtceu
 ironfurnaces compat.ironfurnaces.client platform.mixin.compat.ironfurnaces
 irons compat.irons platform.mixin.compat.irons
 jeed platform.mixin.compat.jeed
+jeienchants platform.mixin.compat.jeienchants
 mekanism compat.mekanism platform.compat.mekanism platform.mixin.compat.mekanism
 mezzconfig platform.mixin.compat.mezzconfig
 placebo platform.mixin.compat.placebo

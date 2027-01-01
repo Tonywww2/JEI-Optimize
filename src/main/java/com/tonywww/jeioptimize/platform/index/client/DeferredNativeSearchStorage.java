@@ -7,6 +7,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class DeferredNativeSearchStorage implements InvocationHandler {
     private static final ThreadLocal<List<DeferredNativeSearchStorage>> CAPTURE = new ThreadLocal<>();
@@ -15,6 +16,9 @@ public final class DeferredNativeSearchStorage implements InvocationHandler {
     private final Method build;
     private Object builder;
     private Object storage;
+    private Detached detached;
+    private List<Addition> additions;
+    private record Addition(Method method, Object[] arguments) {}
     private boolean discarded;
     private int entries;
 
@@ -80,7 +84,14 @@ public final class DeferredNativeSearchStorage implements InvocationHandler {
         }
         if (method.getName().equals("put")) {
             checkOwner();
-            call(put, builder, arguments);
+            if (detached != null) {
+                // After handoff these are runtime additions. The worker has exclusive access to
+                // the initial builder, and only the client will ever touch the mutable overlay.
+                if (additions == null) additions = new ArrayList<>();
+                additions.add(new Addition(method, arguments.clone()));
+            } else {
+                call(put, builder, arguments);
+            }
             entries++;
             return null;
         }
@@ -96,24 +107,106 @@ public final class DeferredNativeSearchStorage implements InvocationHandler {
         return entries;
     }
 
+    public Class<?> builderClass() {
+        checkOwner();
+        return builder == null ? null : builder.getClass();
+    }
+
+    public static boolean audited(Class<?> type) {
+        return type != null && NativeSealContract.supports(type);
+    }
+
+    public Detached detach() {
+        checkOwner();
+        if (!audited(builderClass())) throw new IllegalStateException("Unverified or unavailable native builder");
+        detached = new Detached(builder, build, entries);
+        builder = null;
+        return detached;
+    }
+
+    /** No proxy, pending additions, filter or client state crosses the worker boundary. */
+    public static final class Detached {
+        private final AtomicReference<Object> target;
+        private final Method method;
+        private final int entries;
+
+        private Detached(Object target, Method method, int entries) {
+            this.target = new AtomicReference<>(target);
+            this.method = method;
+            this.entries = entries;
+        }
+
+        public int entries() { return entries; }
+
+        public Ready seal() {
+            Object owner = target.getAndSet(null);
+            if (owner == null) throw new IllegalStateException("Builder was already consumed");
+            return new Ready(this, complete(method, owner));
+        }
+    }
+
+    public static final class Ready {
+        private final Detached source;
+        private final Object result;
+
+        private Ready(Detached source, Object result) {
+            this.source = source;
+            this.result = result;
+        }
+    }
+
+    public void install(Ready ready) {
+        checkOwner();
+        if (discarded || detached == null || ready.source != detached) {
+            throw new IllegalStateException("Mismatched or stale native storage");
+        }
+        detached = null;
+        try {
+            if (additions != null) {
+                for (var entry : additions) call(entry.method, ready.result, entry.arguments);
+            }
+            additions = null;
+            storage = ready.result;
+        } catch (Throwable failure) {
+            discard();
+            throw propagate(failure);
+        }
+    }
+
     public void finish() {
         checkOwner();
         if (discarded) { throw new IllegalStateException("Native search build was discarded"); }
         if (storage != null) { return; }
+        if (detached != null) throw new IllegalStateException("Native builder belongs to a worker");
         try {
-            storage = call(build, builder, null);
-            if (storage == null) { throw new IllegalStateException("Native builder returned null"); }
+            storage = complete(build, builder);
             builder = null;
-        } catch (Throwable failure) {
+        } catch (RuntimeException | Error failure) {
             discard();
-            if (failure instanceof Error error) { throw error; }
-            throw failure instanceof RuntimeException runtime ? runtime : new IllegalStateException(failure);
+            throw failure;
         }
+    }
+
+    private static Object complete(Method method, Object target) {
+        try {
+            Object result = call(method, target, null);
+            if (result == null) throw new IllegalStateException("Native builder returned null");
+            return result;
+        } catch (Throwable failure) {
+            throw propagate(failure);
+        }
+    }
+
+    private static RuntimeException propagate(Throwable failure) {
+        if (failure instanceof Error error) throw error;
+        return failure instanceof RuntimeException runtime ? runtime : new IllegalStateException(failure);
     }
 
     public void discard() {
         checkOwner();
         discarded = true;
+        additions = null;
+        detached = null;
         builder = null;
         storage = null;
     }

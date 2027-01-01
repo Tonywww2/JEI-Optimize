@@ -1,6 +1,7 @@
 package com.tonywww.jeioptimize.platform.mixin;
 
 import com.tonywww.jeioptimize.core.recipe.client.SharedRecipeIndex;
+import com.tonywww.jeioptimize.platform.jei.selection.RecipeIndexContract;
 import mezz.jei.api.ingredients.IIngredientType;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -32,7 +33,8 @@ public final class SharedRecipeIndexMixin {
             ci.cancel();
         }
 
-        @Inject(method = "get", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
+        @Inject(method = "get" + RecipeIndexContract.LEGACY_GET, at = @At("HEAD"),
+            remap = false, cancellable = true, require = 1, allow = 1)
         private void jet$get(Object uid,
             CallbackInfoReturnable<List<Object>> result) {
             result.setReturnValue(jet$index == null ? Collections.emptyList() : jet$index.get(null, uid));
@@ -61,7 +63,8 @@ public final class SharedRecipeIndexMixin {
             ci.cancel();
         }
 
-        @Inject(method = "get", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
+        @Inject(method = "get" + RecipeIndexContract.EXACT_GET, at = @At("HEAD"),
+            remap = false, cancellable = true, require = 1, allow = 1)
         private void jet$get(IIngredientType<?> type, Object uid,
             CallbackInfoReturnable<List<Object>> result) {
             result.setReturnValue(jet$index == null ? Collections.emptyList() : jet$index.get(type, uid));
@@ -99,7 +102,8 @@ public final class SharedRecipeIndexMixin {
             ci.cancel();
         }
 
-        @Inject(method = "get", at = @At("HEAD"), cancellable = true, require = 1, allow = 1)
+        @Inject(method = "get" + RecipeIndexContract.GROUPED_GET, at = @At("HEAD"),
+            remap = false, cancellable = true, require = 1, allow = 1)
         private void jet$get(IIngredientType<?> type, Object uid, Object groupingUid,
             CallbackInfoReturnable<List<Object>> result) {
             result.setReturnValue(jet$index == null ? Collections.emptyList() : jet$index.get(type, uid, groupingUid));

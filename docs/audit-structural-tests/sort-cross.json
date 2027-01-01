@@ -1,0 +1,170 @@
+{
+  "order_cold-order_warm": {
+    "categories": {
+      "minecraft:crafting": {
+        "counts": [
+          21559,
+          21559
+        ],
+        "order_matches": false,
+        "id_delta": [
+          0,
+          0
+        ],
+        "records_delta": [
+          93,
+          93
+        ],
+        "id_rows": [
+          21559,
+          21559
+        ],
+        "id_rows_changed": [
+          93,
+          93
+        ],
+        "example_first_only": [
+          "ResourceKey[minecraft:recipe / sophisticatedstorage:controller]",
+          "ResourceKey[minecraft:recipe / sophisticatedstorage:copper_barrel]"
+        ],
+        "example_second_only": [
+          "ResourceKey[minecraft:recipe / sophisticatedstorage:controller]",
+          "ResourceKey[minecraft:recipe / sophisticatedstorage:copper_barrel]"
+        ]
+      },
+      "minecraft:smoking": {
+        "counts": [
+          73,
+          73
+        ],
+        "order_matches": false,
+        "id_delta": [
+          0,
+          0
+        ],
+        "records_delta": [
+          73,
+          73
+        ],
+        "id_rows": [
+          73,
+          73
+        ],
+        "id_rows_changed": [
+          73,
+          73
+        ],
+        "example_first_only": [
+          "ResourceKey[minecraft:recipe / thaumaturge:amber_from_resin]",
+          "ResourceKey[minecraft:recipe / croptopia:baked_beans_from_smoking_blackbean]"
+        ],
+        "example_second_only": [
+          "ResourceKey[minecraft:recipe / thaumaturge:amber_from_resin]",
+          "ResourceKey[minecraft:recipe / croptopia:baked_beans_from_smoking_blackbean]"
+        ]
+      },
+      "minecraft:smelting": {
+        "counts": [
+          543,
+          543
+        ],
+        "order_matches": false,
+        "id_delta": [
+          0,
+          0
+        ],
+        "records_delta": [
+          542,
+          542
+        ],
+        "id_rows": [
+          543,
+          543
+        ],
+        "id_rows_changed": [
+          542,
+          542
+        ],
+        "example_first_only": [
+          "ResourceKey[minecraft:recipe / oritech:adamant_ingot_from_smelting_adamant_dust]",
+          "ResourceKey[minecraft:recipe / refinedstorage:advanced_processor]"
+        ],
+        "example_second_only": [
+          "ResourceKey[minecraft:recipe / oritech:adamant_ingot_from_smelting_adamant_dust]",
+          "ResourceKey[minecraft:recipe / refinedstorage:advanced_processor]"
+        ]
+      },
+      "minecraft:blasting": {
+        "counts": [
+          356,
+          356
+        ],
+        "order_matches": false,
+        "id_delta": [
+          0,
+          0
+        ],
+        "records_delta": [
+          356,
+          356
+        ],
+        "id_rows": [
+          356,
+          356
+        ],
+        "id_rows_changed": [
+          356,
+          356
+        ],
+        "example_first_only": [
+          "ResourceKey[minecraft:recipe / oritech:adamant_ingot_from_blasting_adamant_dust]",
+          "ResourceKey[minecraft:recipe / geore:allthemodium_from_blasting_allthemodium_shard]"
+        ],
+        "example_second_only": [
+          "ResourceKey[minecraft:recipe / oritech:adamant_ingot_from_blasting_adamant_dust]",
+          "ResourceKey[minecraft:recipe / geore:allthemodium_from_blasting_allthemodium_shard]"
+        ]
+      }
+    },
+    "queries_differ_out_of_24": {
+      "n": 0,
+      "item_counts": 0,
+      "order": 6,
+      "full_stack": 10
+    },
+    "path_totals_in_printed_batches": [
+      {
+        "silentGearCraft": 221,
+        "silentGearCraftNs": 29921800,
+        "craftIngredient": 280,
+        "craftIngredientNs": 218255500,
+        "craftOtherRecipe": 1265,
+        "craftOtherRecipeNs": 76080500,
+        "craftControl": 18981,
+        "craftControlNs": 1526672900,
+        "craftExtension": 149,
+        "craftExtensionNs": 225958700,
+        "cookOtherRecipe": 32,
+        "cookOtherRecipeNs": 24590600,
+        "cookControl": 939,
+        "cookControlNs": 761906000
+      },
+      {
+        "silentGearCraft": 221,
+        "silentGearCraftNs": 31051000,
+        "craftIngredient": 280,
+        "craftIngredientNs": 255232500,
+        "craftOtherRecipe": 1265,
+        "craftOtherRecipeNs": 67892500,
+        "craftControl": 18981,
+        "craftControlNs": 1397830600,
+        "craftExtension": 149,
+        "craftExtensionNs": 161880600,
+        "cookOtherRecipe": 32,
+        "cookOtherRecipeNs": 23816100,
+        "cookControl": 939,
+        "cookControlNs": 732793600
+      }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 package com.tonywww.jeioptimize.platform.mixin;
 
+import com.tonywww.jeioptimize.core.diagnostics.client.RecipeWork;
 import com.tonywww.jeioptimize.compat.sfm.client.SfmFallingAnvilCache;
 import com.tonywww.jeioptimize.compat.sfm.client.SfmFallingAnvilRepresentativeLimiter;
 import com.tonywww.jeioptimize.core.ModInfo;
@@ -13,6 +14,8 @@ import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptExecutors;
 import com.tonywww.jeioptimize.platform.diagnostics.client.JeiOptDiagnostics;
 import com.tonywww.jeioptimize.platform.diagnostics.client.JeiPluginCallContext;
+import com.tonywww.jeioptimize.platform.jei.client.ParallelRecipePlugins;
+import com.tonywww.jeioptimize.platform.jei.client.ClientPluginStages;
 import com.tonywww.jeioptimize.platform.runtime.client.JeiOptTextMeasurement;
 import mezz.jei.api.IModPlugin;
 import net.minecraft.resources.ResourceLocation;
@@ -23,6 +26,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 @Pseudo
@@ -44,8 +48,24 @@ public abstract class PluginCallerMixin {
     )
     private static Consumer<IModPlugin> jeiOptimize$wrapPluginCall(
         Consumer<IModPlugin> callback,
-        String title
+        String title,
+        List<IModPlugin> plugins
     ) {
+        if ("Registering extra ingredients".equals(title) && JeiOptExecutors.isJeiStartThread()
+            && !Boolean.getBoolean("jet.disableEarlySearchPreparation")) {
+            // Only registry keys and translations are read. No JEI plugin or live item is invoked.
+            com.tonywww.jeioptimize.platform.index.client.OverlappedSearchText.begin();
+        }
+        if (REGISTERING_RECIPES.equals(title) && JeiOptExecutors.isJeiStartThread()) {
+            com.tonywww.jeioptimize.platform.index.client.OverlappedSearchText.begin();
+            var allowed = JeiOptFeatureFlags.parallelRecipePlugins();
+            if (!allowed.isEmpty()) {
+                var recipes = ParallelRecipePlugins.wrap(plugins, callback, allowed,
+                    (uid, type) -> jeiOptimize$requiresMainThread(title, uid, type),
+                    PluginCallerMixin::jeiOptimize$clearPluginState);
+                return plugin -> jeiOptimize$timePluginCall(recipes, plugin, title);
+            }
+        }
         return plugin -> jeiOptimize$timePluginCall(callback, plugin, title);
     }
 
@@ -72,20 +92,16 @@ public abstract class PluginCallerMixin {
         ResourceLocation id = jeiOptimize$safePluginUid(modPlugin);
         String pluginUid = id == null ? null : id.toString();
         var context = new JeiPluginCallContext.ActivePluginCall(title, id, pluginClass);
-        boolean requiresMainThread = isAliPlugin
-            || JeiMainThreadPluginPolicy.requiresMainThread(pluginUid, title, JeiOptTextMeasurement::requiresClientThread)
-            || JeiOptFeatureFlags.pluginRequiresMainThread(pluginUid);
+        boolean requiresMainThread = jeiOptimize$requiresMainThread(title, pluginUid, pluginClass);
         Runnable pluginCall = () -> {
             try (var phase = StartupProfile.phase("registration")) {
                 if (phase != null) {
                     phase.detail = title + " / " + pluginClass;
                 }
                 JeiOptDiagnostics.callPluginWithTiming(title, context.pluginUid(), () ->
-                    JeiPluginCallContext.runWithPlugin(context, () -> consumer.accept(modPlugin)));
+                    RecipeWork.runPlugin(context, () -> consumer.accept(modPlugin)));
             } finally {
-                JeiRecipeGenerationLimiter.clearAll();
-                SfmFallingAnvilCache.abortCapture();
-                SfmFallingAnvilRepresentativeLimiter.clear();
+                jeiOptimize$clearPluginState();
             }
         };
         try {
@@ -95,20 +111,27 @@ public abstract class PluginCallerMixin {
                         "JEI Optimize waiting for queued ALI client work before recipe registration");
                     JeiOptClientTickQueue.awaitNextClientTick();
                 }
-                if (requiresMainThread) {
-                    JeiOptExecutors.runOnMainThreadAndWait(() -> {
-                        ModInfo.LOGGER.debug(
-                            "JEI Optimize running plugin {} phase '{}' on the client thread",
-                            pluginUid != null ? pluginUid : pluginClass,
-                            title
-                        );
-                        if ((JEI_FORGE_GUI_PLUGIN.equals(pluginUid) || JEI_NEOFORGE_GUI_PLUGIN.equals(pluginUid))
-                            && REGISTERING_RUNTIME.equals(title)) {
-                            JeiOptFilterBootstrap.runGuiRegistration(pluginCall);
-                        } else {
-                            pluginCall.run();
-                        }
-                    });
+                if (requiresMainThread && !ClientPluginStages.inheritedEmpty(title, modPlugin, consumer)) {
+                    try (var handoff = StartupProfile.handoff(StartupProfile.active() ? title + " / " + pluginClass : null)) {
+                        JeiOptExecutors.runOnMainThreadAndWait(() -> {
+                            if (handoff != null) handoff.beginClient();
+                            try {
+                                ModInfo.LOGGER.debug(
+                                    "JEI Optimize running plugin {} phase '{}' on the client thread",
+                                    pluginUid != null ? pluginUid : pluginClass,
+                                    title
+                                );
+                                if ((JEI_FORGE_GUI_PLUGIN.equals(pluginUid) || JEI_NEOFORGE_GUI_PLUGIN.equals(pluginUid))
+                                    && REGISTERING_RUNTIME.equals(title)) {
+                                    JeiOptFilterBootstrap.runGuiRegistration(pluginCall);
+                                } else {
+                                    pluginCall.run();
+                                }
+                            } finally {
+                                if (handoff != null) handoff.endClient();
+                            }
+                        });
+                    }
                     // Unknown timer layout: preserve the original barrier inside the callback.
                     if (!JeiOptCompatibilityState.isPluginTimerEndSupported()) {
                         JeiOptFilterBootstrap.awaitNewBuilds();
@@ -122,6 +145,18 @@ public abstract class PluginCallerMixin {
         } finally {
             JeiOptExecutors.checkJeiStartActive();
         }
+    }
+
+    private static boolean jeiOptimize$requiresMainThread(String title, String pluginUid, String pluginClass) {
+        return ALI_PLUGIN_CLASS.equals(pluginClass)
+            || JeiMainThreadPluginPolicy.requiresMainThread(pluginUid, title, JeiOptTextMeasurement::requiresClientThread)
+            || JeiOptFeatureFlags.pluginRequiresMainThread(pluginUid);
+    }
+
+    private static void jeiOptimize$clearPluginState() {
+        JeiRecipeGenerationLimiter.clearAll();
+        SfmFallingAnvilCache.abortCapture();
+        SfmFallingAnvilRepresentativeLimiter.clear();
     }
 
     private static ResourceLocation jeiOptimize$safePluginUid(IModPlugin plugin) {

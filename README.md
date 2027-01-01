@@ -6,20 +6,18 @@ In large modpacks, JEI spends several seconds building its ingredient search ind
 
 ## What it does
 
-- **Responsive, serial JEI startup** — `asyncStartup` (on by default)
+- **Background JEI startup** — `asyncStartup` (on by default)
 
-  JEI startup runs on one dedicated background thread, so the render thread can keep updating while
-  recipes and the runtime are built. Plugin callbacks keep JEI's original order and are never run
-  concurrently. Plugins known to call main-thread-only APIs are routed to the client thread through
-  the configurable `mainThreadPlugins` list. Final `onRuntimeAvailable` callbacks also return there
-  before runtime publication. Leaving the world, timing out, or losing the server cancels the active
-  generation, interrupts its build, and prevents stale publication.
+  A dedicated startup thread runs plugins serially by default. The client thread handles plugins
+  listed in `mainThreadPlugins` and all `onRuntimeAvailable` callbacks. JET can spread those
+  callbacks across ticks in JEI order and refresh each affected grid once after installation.
+  A single slow callback can still exceed the budget. Leaving the world cancels pending work.
 
-- **Client-tick-budgeted ingredient filter build** — `asyncIngredientFilter` (on by default)
+- **Budgeted ingredient indexing** — `asyncIngredientFilter` (on by default)
 
-  JEI's "Building ingredient filter" step (its search index over every item and fluid) normally runs on the main thread and blocks loading for several seconds in large packs. This mod fills the index in small steps on client ticks after world entry, checking a time budget after every ingredient, so no single frame carries the whole build. The inventory shows the progress in a bar; at 100%, the finished index is published and the sidebar refreshes once.
-
-  Visible effect: the game remains responsive while the bar advances, and the JEI item list appears complete in one update instead of repeatedly rebuilding partial pages.
+  JET builds the search index on client ticks. When the game uses an FPS limit, eligible indexing
+  tasks can also use time left before the limiter. The progress bar reserves its last 10% for
+  runtime callbacks and installation. The sidebar stays hidden until the complete runtime is ready.
 
   On supported Lucene builds (15.73+, 19.68+, 29.51+), JET refreshes verified JEI indexes on the client thread. Large pending queues can be refreshed in stages. Other search providers keep their native behavior. On factory builds (15.24–15.72, 19.42–19.67, 29.43–29.50), small bulk builders can finish in the remaining tick budget. JEI 19.37–19.39 use individual insertions. If a deferred write fails, JET retries once with a fresh native search on the client thread. Leaving the world cancels the build.
 
@@ -92,6 +90,11 @@ replaced the client font's text measurement; replacement layout engines may only
 | `asyncIngredientFilter` | async | `true` | Build the filter on client ticks and publish the complete sidebar once. Set both this key and `deferredIngredientFilter` to false to turn it off. |
 | `ingredientFilterBudgetMs` | async | `10` | Target time for a client tick of indexing, in milliseconds. One ingredient or storage write can exceed it. |
 | `adaptiveScheduling` | async | `true` | Share the current tick among waiting tasks. Adjust the end-of-slice reserve and writer batches using recent costs and queue pressure. |
+| `frameSlackScheduling` | async | `true` | Use spare time before the FPS limiter for indexing on frames without a tick drain. At 60 FPS, reserve 2.5 ms and use at most 8 ms when more than 2 ms remain after the reserve. These values scale down at higher FPS caps. Plugin callbacks stay on ticks. |
+| `overlappedExtraction` | async | `true` | Prepare mod search terms and enabled registry keys during recipe registration. Dynamic tooltips and tags still use JEI's live state. |
+| `backgroundSort` | async | `true` | Prepare the first empty search order from integer ranks. Check the filtered result and comparator before reuse. |
+| `budgetedPublication` | async | `true` | Target 8 ms between groups of runtime callbacks. Forge KubeJS and subsequent callbacks stay with the final install. |
+| `parallelRecipePlugins` | async | `[]` | Experimental exact plugin IDs. Only adjacent audited read-only plugins that exclusively contribute via `addRecipes` are eligible. Their writes are replayed in JEI order. Leave empty for unaudited packs. |
 | `ingredientFilterChunkSize` | async | `500` | Ingredients per progress step. JET checks the deadline after each ingredient. |
 | `parallelVanillaRecipes` | async | `false` | Pre-resolve recipe ingredients during the first asynchronous startup only. Experimental and disabled by default. |
 | `workerThreads` | async | `0` | Worker count for derived tasks; `0` selects CPU cores minus two, clamped to 1-8. |
@@ -111,6 +114,8 @@ replaced the client font's text measurement; replacement layout engines may only
 | `compactIronsSpellsImbuing` | jeiContent | `true` | Compact optional Iron's Spells Arcane Anvil imbuing combinations while preserving every item and spell level. |
 | `indexedBrewingLookup` | jeiContent | `true` | Replace repeated brewing recipe scans with a generation-scoped hash index that falls back if it diverges. |
 | `skipRedundantMenuUpdates` | jeiContent | `true` | On supported JEI builds, calculate hidden anvil/grindstone results once after both inputs are installed. |
+| `compactRecipeIndex` | syncOptimizations | `true` | Pack eligible shared recipe lists into integer arrays during compaction. Runtime additions append to a separate tail. |
+| `kubeJsHideIndex` | syncOptimizations | `true` | Index repeated single-item hide requests on supported Forge KubeJS builds. Disable if another mod broadens vanilla matching rules. Restart after changing this setting. |
 | `sharedRecipeIndex` | syncOptimizations | `true` | Share matching recipe sequences across ingredient UIDs within one recipe type and role. Restart the client after changing this setting. |
 | `lazyRecipeLayouts` | syncOptimizations | `true` | On legacy eager-layout JEI builds, create large categories one visible page at a time. |
 | `lazyRecipeLayoutThreshold` | syncOptimizations | `200` | Recipe count above which legacy lazy layouts activate; affected categories skip bookmark/craftable-first sorting. |

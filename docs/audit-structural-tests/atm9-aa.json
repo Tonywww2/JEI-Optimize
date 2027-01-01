@@ -1,0 +1,517 @@
+{
+  "scope": "recipes",
+  "runs": [
+    {
+      "file": "jet-trace-g2-11847790587847801874.tsv",
+      "generation": 2,
+      "counts": {
+        "format": 1,
+        "plugin": 2240,
+        "plugin-result": 2240,
+        "settings": 2,
+        "station": 1486,
+        "batch": 5002,
+        "input": 368550,
+        "slot": 873833,
+        "options": 873833,
+        "write": 738398,
+        "role": 738398,
+        "accept": 368550,
+        "initial-visibility": 89119,
+        "visibility-edit": 72,
+        "catalog": 24,
+        "stack": 278142,
+        "query": 24,
+        "focus-pass": 2,
+        "focus": 8,
+        "legacy-get": 612,
+        "legacy-get-entry": 21376,
+        "result": 300,
+        "result-entry": 10700,
+        "focus-total": 8,
+        "end": 1
+      },
+      "focus_stack": [
+        "98aa1dd4b3fc421da5a78ef96c3ed4aee1b0b9afa1d50cf63a3b50f08678a5b6"
+      ],
+      "unresolved": {
+        "station": 3,
+        "options": 7490,
+        "role": 5353,
+        "input": 117532,
+        "initial-visibility": 596,
+        "catalog": 1420,
+        "result-entry": 14
+      },
+      "errors": [
+        [
+          "plugin-result",
+          "Registering categories",
+          "utilitix:jeiplugin",
+          "java.lang.NoSuchFieldError"
+        ],
+        [
+          "plugin-result",
+          "Registering categories",
+          "generatorgalore:generatorgalore",
+          "java.lang.NullPointerException"
+        ],
+        [
+          "plugin-result",
+          "Registering recipe catalysts",
+          "generatorgalore:generatorgalore",
+          "java.lang.NullPointerException"
+        ],
+        [
+          "plugin-result",
+          "Registering recipes",
+          "utilitix:jeiplugin",
+          "java.lang.IllegalStateException"
+        ],
+        [
+          "plugin-result",
+          "Registering recipes",
+          "generatorgalore:generatorgalore",
+          "java.lang.IllegalStateException"
+        ],
+        "first and last query 0 differ",
+        "first and last query 4 differ",
+        "first and last query 9 differ",
+        "first and last ordered stacks differ for query 0",
+        "first and last ordered stacks differ for query 4",
+        "first and last ordered stacks differ for query 9",
+        "registration, declared batch sizes and acceptance totals disagree"
+      ],
+      "declared_minus_inputs": {
+        "utilitix:advanced_brewery": 2,
+        "generatorgalore:solid_fuels": 84
+      },
+      "stack_queries": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        11
+      ],
+      "first_last_query_changes": {
+        "0": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "4": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "9": [
+          "ordered",
+          "stack_multiset"
+        ]
+      },
+      "first_last_stack_changes": {
+        "0": {
+          "changed_ordinals": 3,
+          "examples": [
+            {
+              "ordinal": 8932,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 4089414,
+              "last_line": 4228509
+            },
+            {
+              "ordinal": 9091,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:energy_cell/1",
+              "last_item": "ae2:energy_cell/1",
+              "first_line": 4089573,
+              "last_line": 4228668
+            },
+            {
+              "ordinal": 9092,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:dense_energy_cell/1",
+              "last_item": "ae2:dense_energy_cell/1",
+              "first_line": 4089574,
+              "last_line": 4228669
+            }
+          ]
+        },
+        "4": {
+          "changed_ordinals": 3,
+          "examples": [
+            {
+              "ordinal": 37,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 4151250,
+              "last_line": 4290345
+            },
+            {
+              "ordinal": 51,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:energy_cell/1",
+              "last_item": "ae2:energy_cell/1",
+              "first_line": 4151264,
+              "last_line": 4290359
+            },
+            {
+              "ordinal": 52,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:dense_energy_cell/1",
+              "last_item": "ae2:dense_energy_cell/1",
+              "first_line": 4151265,
+              "last_line": 4290360
+            }
+          ]
+        },
+        "9": {
+          "changed_ordinals": 3,
+          "examples": [
+            {
+              "ordinal": 8244,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 4166276,
+              "last_line": 4305371
+            },
+            {
+              "ordinal": 8403,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:energy_cell/1",
+              "last_item": "ae2:energy_cell/1",
+              "first_line": 4166435,
+              "last_line": 4305530
+            },
+            {
+              "ordinal": 8404,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:dense_energy_cell/1",
+              "last_item": "ae2:dense_energy_cell/1",
+              "first_line": 4166436,
+              "last_line": 4305531
+            }
+          ]
+        }
+      },
+      "digests": {
+        "environment": "f1b0dd702e93f7454dd6496056f60e0d30176ef5e923006c7fe73aedcfe382b2",
+        "focus-stack": "2504a46b1f06cb97a161a59a3a2c35402c36bdc82ae0f76fbf534145230c9ea8",
+        "plugins": "fdb742f3f1252e4baef40a0934bef222ec46a1ee6c9b7954d69b9fd9ece49980",
+        "stations": "65be0e887bba6ddfb3e5b2d148c53f741c84fbbd53cac25d45d02a28694e408a",
+        "registration": "6f938198c2d9d01b9089a417a55094de899e08b3016a184b6777099a54781d6e",
+        "supplier": "b14fd3634e02d342a961d47a49b06d13fcb2bae0ae9d18b8ccc76599f78150d3",
+        "typed-roles": "09c94ad1a34357b6f96459b018967a4705d34c401b1dd39cd3d598db54cfa42f",
+        "postings": "a8ccc2ba9bb4eddd969a71ee0bd07d41af65841bdc6b2f191f535e058853fdf9",
+        "acceptance": "ad1aacbd6199eaef7c0851fa9a2bbfcefb822bdd8ba99e832b802c3b753d7dcf",
+        "focus-lookup": "4c88031f206eb88aee2786268137c41c43d6092db9928d9ae8f6332e4313f5c9",
+        "initial-visibility": "fa15f65771732806a1fe22ed9210f0aa3db0e806120ce87b2df38da0b5250ebe",
+        "visibility-edits": "f38081a4cb11468a31e54fc0b7505d0dc38dab180816af0df494b620d1acb8ff",
+        "category-decisions": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "category-order": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "visible-recipes": "8c63614760f592d4c917446a2c5ccdc977bc8f68bbf4b6e2d96f8e6d790a8cb7",
+        "catalog-order": "706e8d169f914083a8939fcee53946ae6d5a511975215a597ba7cbcd22c5ddcc",
+        "ordered-stacks": "ab2fa4e1d0b15999b58e277bb0b68e6a3a9d849705585b15fd1533e6b4f2a9dd",
+        "search": "fea322e143e299a7b95a6ccb5b91934cabcd5afd2562d1955d0c0725b3d7487c"
+      }
+    },
+    {
+      "file": "jet-trace-g2-4136329100133957001.tsv",
+      "generation": 2,
+      "counts": {
+        "format": 1,
+        "plugin": 2240,
+        "plugin-result": 2240,
+        "settings": 2,
+        "station": 1486,
+        "batch": 5002,
+        "input": 368573,
+        "slot": 873882,
+        "options": 873882,
+        "write": 738442,
+        "role": 738442,
+        "accept": 368573,
+        "initial-visibility": 89119,
+        "visibility-edit": 72,
+        "catalog": 24,
+        "stack": 278146,
+        "query": 24,
+        "focus-pass": 2,
+        "focus": 8,
+        "legacy-get": 612,
+        "legacy-get-entry": 21364,
+        "result": 300,
+        "result-entry": 10694,
+        "focus-total": 8,
+        "end": 1
+      },
+      "focus_stack": [
+        "98aa1dd4b3fc421da5a78ef96c3ed4aee1b0b9afa1d50cf63a3b50f08678a5b6"
+      ],
+      "unresolved": {
+        "station": 3,
+        "options": 7490,
+        "role": 5353,
+        "input": 117557,
+        "initial-visibility": 596,
+        "catalog": 1420,
+        "result-entry": 14
+      },
+      "errors": [
+        [
+          "plugin-result",
+          "Registering categories",
+          "utilitix:jeiplugin",
+          "java.lang.NoSuchFieldError"
+        ],
+        [
+          "plugin-result",
+          "Registering categories",
+          "generatorgalore:generatorgalore",
+          "java.lang.NullPointerException"
+        ],
+        [
+          "plugin-result",
+          "Registering recipe catalysts",
+          "generatorgalore:generatorgalore",
+          "java.lang.NullPointerException"
+        ],
+        [
+          "plugin-result",
+          "Registering recipes",
+          "utilitix:jeiplugin",
+          "java.lang.IllegalStateException"
+        ],
+        [
+          "plugin-result",
+          "Registering recipes",
+          "generatorgalore:generatorgalore",
+          "java.lang.IllegalStateException"
+        ],
+        "first and last query 0 differ",
+        "first and last query 4 differ",
+        "first and last query 9 differ",
+        "first and last ordered stacks differ for query 0",
+        "first and last ordered stacks differ for query 4",
+        "first and last ordered stacks differ for query 9",
+        "registration, declared batch sizes and acceptance totals disagree"
+      ],
+      "declared_minus_inputs": {
+        "utilitix:advanced_brewery": 2,
+        "generatorgalore:solid_fuels": 84
+      },
+      "stack_queries": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        11
+      ],
+      "first_last_query_changes": {
+        "0": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "4": [
+          "ordered",
+          "stack_multiset"
+        ],
+        "9": [
+          "ordered",
+          "stack_multiset"
+        ]
+      },
+      "first_last_stack_changes": {
+        "0": {
+          "changed_ordinals": 3,
+          "examples": [
+            {
+              "ordinal": 8932,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 4089639,
+              "last_line": 4228736
+            },
+            {
+              "ordinal": 9091,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:energy_cell/1",
+              "last_item": "ae2:energy_cell/1",
+              "first_line": 4089798,
+              "last_line": 4228895
+            },
+            {
+              "ordinal": 9092,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:dense_energy_cell/1",
+              "last_item": "ae2:dense_energy_cell/1",
+              "first_line": 4089799,
+              "last_line": 4228896
+            }
+          ]
+        },
+        "4": {
+          "changed_ordinals": 3,
+          "examples": [
+            {
+              "ordinal": 37,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 4151475,
+              "last_line": 4290572
+            },
+            {
+              "ordinal": 51,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:energy_cell/1",
+              "last_item": "ae2:energy_cell/1",
+              "first_line": 4151489,
+              "last_line": 4290586
+            },
+            {
+              "ordinal": 52,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:dense_energy_cell/1",
+              "last_item": "ae2:dense_energy_cell/1",
+              "first_line": 4151490,
+              "last_line": 4290587
+            }
+          ]
+        },
+        "9": {
+          "changed_ordinals": 3,
+          "examples": [
+            {
+              "ordinal": 8244,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:color_applicator/1",
+              "last_item": "ae2:color_applicator/1",
+              "first_line": 4166501,
+              "last_line": 4305598
+            },
+            {
+              "ordinal": 8403,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:energy_cell/1",
+              "last_item": "ae2:energy_cell/1",
+              "first_line": 4166660,
+              "last_line": 4305757
+            },
+            {
+              "ordinal": 8404,
+              "changed": [
+                "stack_hash"
+              ],
+              "first_item": "ae2:dense_energy_cell/1",
+              "last_item": "ae2:dense_energy_cell/1",
+              "first_line": 4166661,
+              "last_line": 4305758
+            }
+          ]
+        }
+      },
+      "digests": {
+        "environment": "f1b0dd702e93f7454dd6496056f60e0d30176ef5e923006c7fe73aedcfe382b2",
+        "focus-stack": "2504a46b1f06cb97a161a59a3a2c35402c36bdc82ae0f76fbf534145230c9ea8",
+        "plugins": "fdb742f3f1252e4baef40a0934bef222ec46a1ee6c9b7954d69b9fd9ece49980",
+        "stations": "d82b27525a4d4b5c36c3ec9f0bc0a697a7c4dd89719ecdf19396842b5bf977ba",
+        "registration": "2415438fdf8e60a71349d6f1444aa8c18fbf50c9aafd606ed834f50db970e29f",
+        "supplier": "3a9717bd162858ce7b4a4eac251d0a47a689c6ef8ac5ce12ddcd76c5be1c3204",
+        "typed-roles": "8cd0a2ace23a7e9c2e2c997deb1271583472faf0a3a57db0488d3ac3983c8e23",
+        "postings": "ba18ba09c90b885ca6aec78457c94afc2dd16d607c181f9bd2b3a8860f1a9ceb",
+        "acceptance": "a56c899f4b7add8065e1016eb52b98ea2cec2682d841ac093e452af3234b767f",
+        "focus-lookup": "96ac0e6cb51daabdcbca287db75ce8d76c3d187a2eed4f5ec93373e105d895dd",
+        "initial-visibility": "f3d44d231d07ba71766159ad7fa2e31c3a85645e00909be9ddfec1d80bcc757b",
+        "visibility-edits": "3ac1b4e55d0331e3a5b3536e83674a50753cd53ad9f9073ce23ac1499953e630",
+        "category-decisions": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "category-order": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "visible-recipes": "488ced9c4057f34bf2bc9ae8e296dbb2089470085022116f883ba600f10670bf",
+        "catalog-order": "f0675003c8d62ca2e16f3e8f4a54ad0b66109d00550a791f259bb472b37f8607",
+        "ordered-stacks": "0ddda7cf8e6bebffd353afd8bd0d13afbed08988fdf93a2fc01df81a5b681ba7",
+        "search": "f818c511230f403b07f0b033d863b6e69e6d0e194ab62bd8b5983f6d22b88430"
+      }
+    }
+  ],
+  "A/A": {
+    "groups": [
+      "stations",
+      "registration",
+      "supplier",
+      "typed-roles",
+      "postings",
+      "acceptance",
+      "focus-lookup",
+      "initial-visibility",
+      "visibility-edits",
+      "visible-recipes",
+      "catalog-order",
+      "ordered-stacks",
+      "search"
+    ],
+    "first_group": "stations",
+    "ordinal": 187,
+    "left": [
+      2749,
+      "station\tcorail_woodcutter:woodcutting\tmezz.jei.api.constants.VanillaTypes$1\tstack/94259a6412fd64ae7e6d8cd0f1a0dc47f7e1ecb529c4bb24646e0d827192053d"
+    ],
+    "right": [
+      2749,
+      "station\tcorail_woodcutter:woodcutting\tmezz.jei.api.constants.VanillaTypes$1\tstack/adb7d1f6f2fa4650db3c4435e0c388400f282d0ef0e8034eb0b0e7b81160218b"
+    ]
+  },
+  "decision": "incomplete coverage or recorded failure",
+  "control_errors": [
+    "A1",
+    "A2"
+  ]
+}

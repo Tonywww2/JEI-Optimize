@@ -99,8 +99,11 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         MIXIN_PACKAGE + "compat.ultimatecar.UltimateCarRecipeCategoryMixin"
     );
 
+    private boolean mixinHostLoaded;
+
     @Override
     public void onLoad(String mixinPackage) {
+        mixinHostLoaded = true;
     }
 
     @Override
@@ -125,6 +128,298 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             return STARTER_MIXIN.equals(mixinClassName) && Boolean.getBoolean("jet.benchmark")
                 && Boolean.getBoolean("jet.benchmark.profile") && startupContract().lifecycle();
         }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "CategoryVisibilityMixin$")) {
+            //? if >=26.1 {
+            /*boolean profile = Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile");
+            if (mixinClassName.endsWith("$Identity")) {
+                return profile && Boolean.getBoolean("jet.benchmark.traceStages") && CategoryVisibilityContract.supports(this::readTarget)
+                    && CategoryVisibilityContract.categoryIdentity(readTarget(targetClassName));
+            }
+            if (mixinClassName.endsWith("$Decision")) {
+                return profile && Boolean.getBoolean("jet.benchmark.traceStages") && CategoryVisibilityContract.supports(this::readTarget);
+            }
+            if (mixinClassName.endsWith("$Profile")) {
+                return profile && CategoryVisibilityContract.profile(readTarget(targetClassName));
+            }
+            return (profile || Boolean.getBoolean("jet.experimentalCategoryNames") && !Boolean.getBoolean("jet.disableNextGeneration")
+                && !Boolean.getBoolean("jet.disableCategoryNames")) && CategoryVisibilityContract.supports(this::readTarget);
+            *///?} else {
+            return false;
+            //?}
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "RecipeTraceMixin$")) {
+            //? if forge {
+            return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && Boolean.getBoolean("jet.benchmark.traceStages") && RecipeTraceContract.legacy(this::readTarget);
+            //?} else {
+            /*return false;
+            *///?}
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "TooltipCostMixin$")) {
+            if (!Boolean.getBoolean("jet.benchmark") || !Boolean.getBoolean("jet.benchmark.profile")
+                || !Boolean.getBoolean("jet.benchmark.detail")) return false;
+            if (mixinClassName.endsWith("$Vanilla")) {
+                //? if forge || >=26.1 {
+                return true;
+                //?} else {
+                /*return false;
+                *///?}
+            }
+            if (mixinClassName.endsWith("$Components")) {
+                //? if >=26.1 {
+                /*return true;
+                *///?} else {
+                return false;
+                //?}
+            }
+            ClassNode source = readTarget(targetClassName);
+            if (source == null) return false;
+            if (mixinClassName.endsWith("$Listeners")) {
+                return source.methods.stream().filter(m -> m.name.equals("onItemTooltip")).count() == 1
+                    && source.methods.stream().anyMatch(m -> m.name.equals("onItemTooltip")
+                        && (m.access & org.objectweb.asm.Opcodes.ACC_STATIC) != 0 && m.desc.endsWith("/ItemTooltipEvent;"));
+            }
+            if (mixinClassName.endsWith("$Storage")) return true;
+            return source.methods.stream().anyMatch(m -> m.name.equals("getStrings")
+                && (mixinClassName.endsWith("$LegacyText") ? m.desc.equals("()Ljava/util/Set;")
+                    : m.desc.equals("(Ljava/util/List;)Ljava/util/Set;") && (m.access & org.objectweb.asm.Opcodes.ACC_STATIC) != 0));
+        }
+        if ((MIXIN_PACKAGE + "RecipeEntryMixin").equals(mixinClassName)) {
+            return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && (Boolean.getBoolean("jet.benchmark.traceStages") || Boolean.getBoolean("jet.benchmark.detail"))
+                && RecipeTraceContract.entry(readTarget(targetClassName));
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "RecipeCostMixin$")) {
+            boolean trace = Boolean.getBoolean("jet.benchmark.traceStages");
+            boolean detail = Boolean.getBoolean("jet.benchmark.detail");
+            return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && (trace || detail) && RecipeTraceContract.cost(mixinClassName, readTarget(targetClassName), trace, detail);
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "DirectSupplierMixin$")) {
+            //? if >=26.1 {
+            /*boolean compare = Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && (Boolean.getBoolean("jet.benchmark.detail") || Boolean.getBoolean("jet.benchmark.traceStages"));
+            boolean experiment = Boolean.getBoolean("jet.experimentalDirectSuppliers") && !Boolean.getBoolean("jet.disableNextGeneration");
+            if (!compare && !experiment) return false;
+            boolean craft = mixinClassName.endsWith("$ShapelessInputs") || mixinClassName.endsWith("$Crafting");
+            boolean supported = craft ? DirectSupplierContract.craft(this::readTarget) : DirectSupplierContract.cooking(this::readTarget);
+            if (compare || !supported) LOGGER.info("JET direct supplier contract {} available={} requested={}",
+                craft ? "crafting" : "cooking", supported, experiment);
+            return supported;
+            *///?} else {
+            return false;
+            //?}
+        }
+        if ((MIXIN_PACKAGE + "RecipeVisibilityTraceMixin").equals(mixinClassName)) {
+            if (!Boolean.getBoolean("jet.benchmark") || !Boolean.getBoolean("jet.benchmark.profile")
+                || !Boolean.getBoolean("jet.benchmark.traceStages")) return false;
+            ClassNode node = readTarget(targetClassName);
+            //? if >=26.1 {
+            /*String type = "(Lmezz/jei/api/recipe/types/IRecipeType;";
+            *///?} else {
+            String type = "(Lmezz/jei/api/recipe/RecipeType;";
+            //?}
+            return node != null && java.util.List.of("hideRecipes", "unhideRecipes", "hideRecipeCategory", "unhideRecipeCategory")
+                .stream().allMatch(name -> node.methods.stream().anyMatch(m -> m.name.equals(name)
+                    && m.desc.equals(type + (name.endsWith("Recipes") ? "Ljava/util/Collection;)V" : ")V"))));
+        }
+        if (mixinClassName.endsWith("ProviderProfileMixin")) {
+            if (!Boolean.getBoolean("jet.benchmark") || !Boolean.getBoolean("jet.benchmark.profile")
+                || !Boolean.getBoolean("jet.benchmark.detail")) return false;
+            return RecipeTraceContract.provider(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "VanillaCategoryProfileMixin").equals(mixinClassName)) {
+            return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && Boolean.getBoolean("jet.benchmark.detail") && RecipeTraceContract.vanilla(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "compat.jeienchants.EnchantExpansionProfileMixin").equals(mixinClassName)) {
+            //? if forge {
+            if (!Boolean.getBoolean("jet.benchmark") || !Boolean.getBoolean("jet.benchmark.profile")
+                || !Boolean.getBoolean("jet.benchmark.detail")) return false;
+            var node = readTarget(targetClassName);
+            return node != null && java.util.List.of("getAllEnchantedBooks", "getCanEnchantItem", "getUnCompatibleEnchantBook")
+                .stream().allMatch(name -> node.methods.stream().anyMatch(m -> name.equals(m.name)
+                    && (m.access & Opcodes.ACC_STATIC) != 0
+                    && m.desc.equals("(Lnet/minecraft/world/item/enchantment/Enchantment;)Ljava/util/List;")));
+            //?} else {
+            /*return false;
+            *///?}
+        }
+        if ((MIXIN_PACKAGE + "VisibleOrderTraceMixin").equals(mixinClassName)) {
+            return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && Boolean.getBoolean("jet.benchmark.traceStages") && RecipeTraceContract.visibleOrder(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "RecipeStationTraceMixin").equals(mixinClassName)) {
+            return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && Boolean.getBoolean("jet.benchmark.traceStages") && RecipeTraceContract.station(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "CategoryDispatchMixin").equals(mixinClassName)) {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableCategoryDispatch")
+                && !Boolean.getBoolean("jet.disableBudgetedPublication") && EarlyMixinConfig.get("async.budgetedPublication", true)
+                && startupContract().supported()
+                && PluginStageContract.categories(readTarget(targetClassName), readTarget(StartupMixinContracts.CALLER));
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "CraftingInputSlotsMixin$")) {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableCraftingInputSlots")
+                && mixinClassName.equals(MIXIN_PACKAGE + "CraftingInputSlotsMixin$"
+                    + RecipeCollectionContract.gridVariant(readTarget(targetClassName), this::readTarget));
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "TemporaryRecipeUidsMixin$")) {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableTemporaryRecipeUids")
+                && (!mixinClassName.endsWith("$Bucket") || Boolean.getBoolean("jet.reuseBooleanRecipeBuckets"))
+                && TemporaryRecipeUidContract.supports(this::readTarget);
+        }
+        if ((MIXIN_PACKAGE + "RoleIngredientCollectionMixin").equals(mixinClassName)) {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableRoleCollection")
+                && RecipeCollectionContract.supportsRoles(readTarget(targetClassName),
+                    readTarget("mezz.jei.library.gui.recipes.supplier.builder.IngredientSlotBuilder"));
+        }
+        if ((MIXIN_PACKAGE + "GrindstoneCandidatesMixin").equals(mixinClassName)
+            || (MIXIN_PACKAGE + "GrindstoneStackProbeMixin").equals(mixinClassName)) {
+            //? if forge {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableGrindstoneCandidates")
+                && EarlyMixinConfig.get("jeiContent.optimizeGrindstoneRepresentatives", true)
+                && (mixinClassName.endsWith("StackProbeMixin") || GrindstoneCandidateContract.supports(readTarget(targetClassName)));
+            //?} else {
+            /*return false;
+            *///?}
+        }
+        if ((MIXIN_PACKAGE + "compat.slashblade.SendimsRuntimeMixin").equals(mixinClassName)) {
+            //? if forge {
+            boolean supported = !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableSendimsCandidates")
+                && PublicationCallbackContract.sendims(readTarget(targetClassName)) && orderedItemView();
+            if (supported) JeiOptCompatibilityState.registerCandidateConsumer();
+            return supported;
+            //?} else {
+            /*return false;
+            *///?}
+        }
+        if ((MIXIN_PACKAGE + "compat.nuclearcraft.IsotopeRuntimeMixin").equals(mixinClassName)) {
+            //? if forge {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableIsotopeNames")
+                && PublicationCallbackContract.nuclearCraft(readTarget(targetClassName));
+            //?} else {
+            /*return false;
+            *///?}
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.PartialNbtItemsMixin").equals(mixinClassName)) {
+            //? if forge {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableKubeJsHideIndex")
+                && !Boolean.getBoolean("jet.disablePartialNbtCandidates") && EarlyMixinConfig.get("syncOptimizations.kubeJsHideIndex", true)
+                && PublicationCallbackContract.partialNbt(readTarget(targetClassName));
+            //?} else {
+            /*return false;
+            *///?}
+        }
+        if ((MIXIN_PACKAGE + "JecSearchStorageMixin").equals(mixinClassName)) {
+            //? if forge {
+            return Boolean.getBoolean("jet.experimentalJecIndex") && !Boolean.getBoolean("jet.disableNextGeneration")
+                && JecIndexContract.supports(readTarget(targetClassName), this::readTarget);
+            //?} else {
+            /*return false;
+            *///?}
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.KubeJsRegexProfileMixin").equals(mixinClassName)) {
+            //? if >=26.1 {
+            /*return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && PublicationCallbackContract.regexHolderSet(readTarget(targetClassName))
+                && com.tonywww.jeioptimize.platform.compat.kubejs.KubeJsHideContract.matchesRegexLookup(readTarget(targetClassName));
+            *///?} else {
+            return false;
+            //?}
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.RegexLookupMixin").equals(mixinClassName)) {
+            //? if >=26.1 {
+            /*return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableKubeJsHideIndex")
+                && !Boolean.getBoolean("jet.disableRegexCandidates") && !Boolean.getBoolean("jet.disableRegexLookup")
+                && EarlyMixinConfig.get("syncOptimizations.kubeJsHideIndex", true)
+                && PublicationCallbackContract.regexHolderSet(readTarget(targetClassName))
+                && com.tonywww.jeioptimize.platform.compat.kubejs.KubeJsHideContract.matchesRegexLookup(readTarget(targetClassName));
+            *///?} else {
+            return false;
+            //?}
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.RegexHolderSetMixin").equals(mixinClassName)) {
+            //? if >=26.1 {
+            /*return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableKubeJsHideIndex")
+                && !Boolean.getBoolean("jet.disableRegexCandidates") && EarlyMixinConfig.get("syncOptimizations.kubeJsHideIndex", true)
+                && PublicationCallbackContract.regexHolderSet(readTarget(targetClassName));
+            *///?} else {
+            return false;
+            //?}
+        }
+        if ((MIXIN_PACKAGE + "RuntimePluginSliceMixin").equals(mixinClassName)) {
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableBudgetedPublication")
+                && EarlyMixinConfig.get("async.budgetedPublication", true)
+                && StartupMixinContracts.hasDispatchIterator(readTarget(targetClassName));
+        }
+        if ((MIXIN_PACKAGE + "InitialIngredientOrderMixin").equals(mixinClassName)) {
+            var filter = readTarget(targetClassName);
+            return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableBackgroundSort")
+                && EarlyMixinConfig.get("async.backgroundSort", true) && filter != null
+                && Requirement.field("", "elementSearch", "Lmezz/jei/gui/search/IElementSearch;").isPresentIn(filter)
+                && OverlapContract.canReadQuery(filter);
+        }
+        if (mixinClassName.startsWith(MIXIN_PACKAGE + "OverlappedTextMixin$")) {
+            if (Boolean.getBoolean("jet.disableNextGeneration") || Boolean.getBoolean("jet.disableOverlappedExtraction")
+                || !EarlyMixinConfig.get("async.overlappedExtraction", true)) {
+                return false;
+            }
+            var parser = readTarget("mezz.jei.gui.search.ElementPrefixParser");
+            var info = readTarget("mezz.jei.gui.ingredients.ListElementInfo");
+            boolean supported = OverlapContract.supports(parser, info);
+            JeiOptCompatibilityState.setOverlappedTextSupported(supported);
+            if (mixinClassName.endsWith("$Words")) {
+                return supported && SearchWordContract.supports(info);
+            }
+            if (mixinClassName.endsWith("$DisplayNames")) {
+                return supported && OverlapContract.supportsDisplayNames(readTarget(targetClassName));
+            }
+            return supported && (!mixinClassName.endsWith("Names") || OverlapContract.supportsNames(parser, info));
+        }
+        if ((MIXIN_PACKAGE + "compat.create.CreateRecipeExclusionMixin").equals(mixinClassName)) {
+            return !Boolean.getBoolean("jet.disableCreateExclusionIndex")
+                // Item replacements can make a vanilla Ingredient match a different item.
+                && readTarget("com.mafuyu404.oneenoughitem.init.ItemReplacementCache") == null
+                && CreateExclusionContract.supports(readTarget(targetClassName),
+                    readTarget("com.simibubi.create.compat.jei.CreateJEI"));
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.KubeJsRemoveEntriesProfileMixin").equals(mixinClassName)) {
+            //? if >=26.1 {
+            /*return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && com.tonywww.jeioptimize.platform.compat.kubejs.KubeJsHideContract.matchesRemoveEntries(readTarget(targetClassName));
+            *///?} else {
+            return false;
+            //?}
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.KubeJsRemoveRecipesProfileMixin").equals(mixinClassName)) {
+            //? if >=26.1 {
+            /*return Boolean.getBoolean("jet.benchmark") && Boolean.getBoolean("jet.benchmark.profile")
+                && com.tonywww.jeioptimize.platform.compat.kubejs.KubeJsHideContract.matchesRemoveRecipes(readTarget(targetClassName));
+            *///?} else {
+            return false;
+            //?}
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.KubeJsRemoveEntriesMixin").equals(mixinClassName)) {
+            //? if >=26.1 {
+            /*return !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableKubeJsHideIndex")
+                && EarlyMixinConfig.get("syncOptimizations.kubeJsHideIndex", true)
+                && com.tonywww.jeioptimize.platform.compat.kubejs.KubeJsHideContract.matchesRemoveEntries(readTarget(targetClassName));
+            *///?} else {
+            return false;
+            //?}
+        }
+        if ((MIXIN_PACKAGE + "compat.kubejs.KubeJsHideItemsMixin").equals(mixinClassName)) {
+            //? if forge {
+            boolean supported = !Boolean.getBoolean("jet.disableNextGeneration") && !Boolean.getBoolean("jet.disableKubeJsHideIndex")
+                && EarlyMixinConfig.get("syncOptimizations.kubeJsHideIndex", true)
+                && com.tonywww.jeioptimize.platform.compat.kubejs.KubeJsHideContract.matches(readTarget(targetClassName));
+            if (supported && orderedItemView()) JeiOptCompatibilityState.registerCandidateConsumer();
+            return supported;
+            //?} else {
+            /*return false;
+            *///?}
+        }
         if (mixinClassName.startsWith(MIXIN_PACKAGE + "SharedRecipeIndexMixin$")) {
             if (Boolean.getBoolean("jet.disableSharedRecipeIndex")
                 || !EarlyMixinConfig.get("syncOptimizations.sharedRecipeIndex", true)) {
@@ -133,6 +428,14 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
             String variant = RecipeIndexContract.select(readTarget(targetClassName),
                 readTarget("mezz.jei.library.recipes.collect.IngredientUidIndex"));
             return !variant.isEmpty() && mixinClassName.equals(MIXIN_PACKAGE + "SharedRecipeIndexMixin$" + variant);
+        }
+        if ((MIXIN_PACKAGE + "compat.configured.ConfiguredJeiProviderMixin").equals(mixinClassName)) {
+            //? if forge {
+            return IntegrationContracts.configuredJeiFiles(readTarget(targetClassName),
+                readTarget("mezz.jei.common.config.ConfigManagerAdapter$ConfigFile"));
+            //?} else {
+            /*return false;
+            *///?}
         }
         if ((MIXIN_PACKAGE + "compat.mezzconfig.ConfigPathReservationsMixin").equals(mixinClassName)) {
             return !Boolean.getBoolean("jet.disableIndexPathReuse") && hasReservationNormalization(readTarget(targetClassName));
@@ -828,11 +1131,52 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
         return false;
     }
 
+    private boolean orderedItemView() {
+        return PublicationCallbackContract.orderedTypedView(
+            readTarget("mezz.jei.library.ingredients.IngredientManager"),
+            readTarget("mezz.jei.library.ingredients.IngredientInfo"));
+    }
+
+    private boolean anotherStartupOwner() {
+        if (Boolean.getBoolean("jet.externalStartupOwner")) return true;
+        // A standalone bytecode inspection has no launcher and cannot bootstrap Mixins.
+        if (!mixinHostLoaded) return false;
+        try {
+            for (var config : org.spongepowered.asm.mixin.Mixins.getConfigs()) {
+                String name = config.getName();
+                for (String part : name.split("[./]")) {
+                    if (JeiOptCompatibilityState.foreignStartupId(part)) return true;
+                }
+            }
+        } catch (RuntimeException | LinkageError unavailable) {
+            // The complete loaded-mod list is checked once more at startup.
+            LOGGER.debug("JET cannot inspect the early mixin list", unavailable);
+        }
+        return false;
+    }
+
     private Startup startupContract() {
         if (startup == null) {
+            if (anotherStartupOwner()) {
+                startup = new Startup(false, false, Publication.UNSUPPORTED);
+                JeiOptCompatibilityState.setStartupContract(startup);
+                LOGGER.warn("JET skipped JEI startup hooks because another startup owner was detected");
+                return startup;
+            }
             startup = StartupMixinContracts.inspect(readTarget(StartupMixinContracts.STARTER),
                 readTarget(StartupMixinContracts.CALLER));
             JeiOptCompatibilityState.setStartupContract(startup);
+            if (startup.supported() && !Boolean.getBoolean("jet.disableNextGeneration")
+                && !Boolean.getBoolean("jet.disableEmptyPluginHandoffs")) {
+                JeiOptCompatibilityState.setEmptyCallbacks(PluginStageContract.emptyStages(readTarget(PluginStageContract.API),
+                    readTarget(PluginStageContract.LOADER), readTarget(StartupMixinContracts.STARTER)));
+            }
+            if (startup.supported() && !Boolean.getBoolean("jet.disableNextGeneration")
+                && !Boolean.getBoolean("jet.disableOverlappedExtraction")
+                && EarlyMixinConfig.get("async.overlappedExtraction", true)) {
+                JeiOptCompatibilityState.setOverlappedTextSupported(OverlapContract.supports(
+                    readTarget("mezz.jei.gui.search.ElementPrefixParser"), readTarget("mezz.jei.gui.ingredients.ListElementInfo")));
+            }
             if (!startup.supported()) {
                 LOGGER.warn("JEI Optimize retained synchronous JEI startup because the startup ABI is incomplete: {}", startup);
             }
@@ -1226,6 +1570,15 @@ public final class JeiOptMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        //? if forge {
+        if ((MIXIN_PACKAGE + "GrindstoneStackProbeMixin").equals(mixinClassName)) {
+            try {
+                GrindstoneCandidateContract.inspectStack(targetClass, this::readTarget);
+            } finally {
+                targetCache.clear();
+            }
+        }
+        //?}
         if (STARTER_MIXIN.equals(mixinClassName) && startup != null && startup.supported()
             && !StartupMixinContracts.hasAppliedHooks(targetClass, startup.publication())) {
             JeiOptCompatibilityState.setAsyncStartupSupported(false);

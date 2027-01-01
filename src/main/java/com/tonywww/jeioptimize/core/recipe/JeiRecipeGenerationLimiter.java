@@ -5,10 +5,12 @@ import com.tonywww.jeioptimize.platform.recipe.JeiIngredientUid;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.runtime.IIngredientManager;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 
 public final class JeiRecipeGenerationLimiter {
     private static final ThreadLocal<Deque<Context>> ANVIL = ThreadLocal.withInitial(ArrayDeque::new);
@@ -71,7 +73,7 @@ public final class JeiRecipeGenerationLimiter {
     ) {
         try {
             IIngredientHelper<ItemStack> ingredientHelper = ingredientManager.getIngredientHelper(VanillaTypes.ITEM_STACK);
-            contextHolder.get().push(new Context(ingredientHelper, new RepresentativeItemLimiter(limitPerEnchantment)));
+            contextHolder.get().push(new Context(ingredientHelper, new RepresentativeItemLimiter(limitPerEnchantment), new IdentityHashMap<>()));
         } catch (RuntimeException ignored) {
         }
     }
@@ -93,8 +95,19 @@ public final class JeiRecipeGenerationLimiter {
             itemKey = ItemStackRepresentativeSelector.itemKey(stack);
         }
         String family = JeiIngredientUid.stringFamily(itemKey);
-        return context.limiter().shouldKeep(enchantmentGroup, itemKey,
-            family != null ? family : ItemStackRepresentativeSelector.itemKey(stack));
+        if (family == null) {
+            // Cache registry names only for an actual Item UID. Never cache a helper decision,
+            // a stack or custom grouping data. Each recipe generation owns its own cache.
+            Item item = stack.getItem();
+            family = itemKey == item ? context.itemNames().get(item) : null;
+            if (family == null) {
+                family = ItemStackRepresentativeSelector.itemKey(stack);
+                if (itemKey == item && context.itemNames().size() < 4096) {
+                    context.itemNames().put(item, family);
+                }
+            }
+        }
+        return context.limiter().shouldKeep(enchantmentGroup, itemKey, family);
     }
 
     private static boolean hasContext(ThreadLocal<Deque<Context>> contextHolder) {
@@ -126,7 +139,8 @@ public final class JeiRecipeGenerationLimiter {
 
     private record Context(
         IIngredientHelper<ItemStack> ingredientHelper,
-        RepresentativeItemLimiter limiter
+        RepresentativeItemLimiter limiter,
+        IdentityHashMap<Item, String> itemNames
     ) {
     }
 }

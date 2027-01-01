@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 //? if <26.1 {
 import com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.platform.index.client.OverlappedSearchText;
 import com.tonywww.jeioptimize.platform.index.client.SharedTextStorage;
 import com.tonywww.jeioptimize.platform.index.client.SharedTexts;
 import mezz.jei.core.search.ISearchStorage;
@@ -30,6 +31,13 @@ public abstract class TooltipTextStorageMixin {
     @Inject(method = "createStorage", at = @At("RETURN"), cancellable = true)
     private void jeiOptimize$shareTexts(CallbackInfoReturnable<ISearchStorage<?>> callback) {
         ISearchStorage<?> storage = callback.getReturnValue();
+        if (prefix == 0 && storage.getClass() == GeneralizedSuffixTree.class) {
+            Object names = OverlappedSearchText.claimNameStorage();
+            if (names instanceof ISearchStorage<?> prepared) {
+                callback.setReturnValue(prepared);
+            }
+            return;
+        }
         if (prefix != 0 && prefix == JeiOptCompatibilityState.sharedTextPrefix() && SharedTexts.supports(storage)
             && !(JeiOptFeatureFlags.tooltipSearchIndex() && storage.getClass() == GeneralizedSuffixTree.class)) {
             callback.setReturnValue(new SharedTextStorage<>(storage));

@@ -1,8 +1,10 @@
 package com.tonywww.jeioptimize.platform.runtime.client;
 
 import com.tonywww.jeioptimize.core.config.JeiMainThreadPluginPolicy;
+import com.tonywww.jeioptimize.platform.jei.client.TooltipParallelRecipePluginsTest;
+
 public final class TooltipPluginThreadPolicyTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         //? if >=26.1 {
         /*check(!JeiOptTextMeasurement.usesVanillaMeasurement(Object.class),
             "Minecraft 26.1+ never treats text measurement as safe off the render thread");
@@ -57,6 +59,7 @@ public final class TooltipPluginThreadPolicyTest {
             "existing built-in plugin routing is preserved");
         check(JeiMainThreadPluginPolicy.requiresMainThread("delightful:jei_plugin", "Registering recipes", false),
             "existing built-in plugin routing is preserved");
+        TooltipParallelRecipePluginsTest.verify();
         System.out.println("TooltipPluginThreadPolicyTest passed");
     }
 

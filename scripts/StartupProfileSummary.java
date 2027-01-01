@@ -52,6 +52,7 @@ public final class StartupProfileSummary {
         events.sort(Comparator.comparing(RecordedEvent::getStartTime));
         Map<String, List<RecordedEvent>> phases = new TreeMap<>();
         List<RecordedEvent> frames = new ArrayList<>();
+        Map<String, List<RecordedEvent>> handoffs = new TreeMap<>();
         List<RecordedEvent> queries = new ArrayList<>();
         Instant start = null;
         Instant ready = null;
@@ -73,8 +74,15 @@ public final class StartupProfileSummary {
                 case "jet.StartupPhase" -> {
                     String name = event.getString("phase");
                     // Stop/unload callbacks use the same registration wrapper.
-                    if (ready == null || name.equals("first-search")) {
+                    if (ready == null || name.equals("first-search") || name.equals("first-focus")) {
                         phases.computeIfAbsent(name, key -> new ArrayList<>()).add(event);
+                    }
+                }
+                case "jet.ClientHandoff" -> {
+                    String label = event.getString("detail");
+                    if (ready == null && start != null && label != null) {
+                        String stage = label.split(" / ", 2)[0];
+                        handoffs.computeIfAbsent(stage, key -> new ArrayList<>()).add(event);
                     }
                 }
                 case "jet.Benchmark" -> {
@@ -110,12 +118,18 @@ public final class StartupProfileSummary {
         if (batches != null && !batches.isEmpty()) {
             Instant first = batches.get(0).getStartTime();
             Instant last = batches.get(batches.size() - 1).getEndTime();
+            phases.getOrDefault("registration", List.of()).stream()
+                .filter(span -> !span.getEndTime().isAfter(first))
+                .sorted(Comparator.comparing((RecordedEvent event) -> event.getDuration()).reversed()).limit(5)
+                .forEach(span -> print("  before-extract %s %.2fms%n", span.getString("detail"), span.getDuration().toNanos() / MS));
             reportLoad("before-extract", events, start, first);
             reportLoad("extract", events, first, last);
             reportLoad("after-extract", events, last, ready);
         }
         reportFrames("startup", frames, start, ready);
+        handoffs.forEach(StartupProfileSummary::reportHandoffs);
         phases.forEach((name, spans) -> reportPhase(name, spans, frames));
+        reportBudget(phases, frames);
         RecordedEvent first = queries.stream().filter(q -> q.getInt("index") == 1).findFirst().orElseThrow();
         Map<Integer, Integer> counts = new TreeMap<>();
         int changes = 0;
@@ -146,6 +160,67 @@ public final class StartupProfileSummary {
             }
         }
         return false;
+    }
+
+    private static void reportHandoffs(String stage, List<RecordedEvent> events) {
+        long queued = 0, work = 0, between = 0, resume = 0;
+        int slices = 0, incomplete = 0;
+        for (var e : events) {
+            long begin = e.getLong("firstStartNs"), end = e.getLong("lastEndNs");
+            long before = begin - e.getLong("queuedNs"), after = e.getLong("resumedNs") - end;
+            long busy = e.getLong("clientNs");
+            if (e.getInt("slices") == 0 || before < 0 || after < 0 || end - begin < busy) {
+                incomplete++;
+                continue;
+            }
+            queued += before;
+            work += busy;
+            between += end - begin - busy;
+            resume += after;
+            slices += e.getInt("slices");
+        }
+        print("handoff %s n=%d incomplete=%d slices=%d queueWait=%.2fms client=%.2fms gaps=%.2fms resume=%.2fms%n",
+            stage, events.size(), incomplete, slices, queued / MS, work / MS, between / MS, resume / MS);
+    }
+
+    /** Queue time includes the callback. Frame, queue and callback are nested, never additive. */
+    private static void reportBudget(Map<String, List<RecordedEvent>> phases, List<RecordedEvent> frames) {
+        Map<Long, RecordedEvent> byId = new TreeMap<>();
+        for (var frame : frames) {
+            if (frame.hasField("frameId") && frame.hasField("queueNs") && frame.getLong("frameId") != 0) {
+                byId.put(frame.getLong("frameId"), frame);
+            }
+        }
+        if (byId.isEmpty()) return; // Older recordings have no frame IDs.
+        for (String name : List.of("client-categories", "publication")) {
+            int linked = 0, unlinked = 0, overruns = 0, slow = 0;
+            long worst = -1, queue = 0, callback = 0, id = 0;
+            for (var phase : phases.getOrDefault(name, List.of())) {
+                var frame = phase.hasField("frameId") ? byId.get(phase.getLong("frameId")) : null;
+                if (frame == null || !phase.hasField("budgetNs")) {
+                    unlinked++;
+                    continue;
+                }
+                linked++;
+                long elapsed = phase.getDuration().toNanos();
+                if (elapsed > phase.getLong("budgetNs")) overruns++;
+                long total = frame.getLong("nanos");
+                if (total > 50_000_000L) slow++;
+                if (total > worst) {
+                    worst = total;
+                    id = frame.getLong("frameId");
+                    queue = frame.getLong("queueNs");
+                    callback = elapsed;
+                }
+            }
+            if (linked != 0 || unlinked != 0) {
+                print("budget %s linked=%d missing=%d overruns=%d over50=%d", name, linked, unlinked, overruns, slow);
+                if (linked != 0) {
+                    print(" worstFrameId=%d frame=%.2fms queue=%.2fms phase=%.2fms", id, worst / MS, queue / MS, callback / MS);
+                }
+                System.out.println();
+            }
+        }
     }
 
     private static void reportPhase(String name, List<RecordedEvent> spans, List<RecordedEvent> frames) {
@@ -202,8 +277,8 @@ public final class StartupProfileSummary {
         reportFrames("  window", frames, spans.get(0).getStartTime(), last);
         if (name.equals("seal") || name.equals("flush") || name.equals("partial-flush")) {
             spans.forEach(s -> print("  %s keys=%d %.2fms%n", s.getString("detail"), s.getInt("count"), s.getDuration().toNanos() / MS));
-        } else if (name.equals("registration")) {
-            spans.stream().sorted(Comparator.comparing((RecordedEvent event) -> event.getDuration()).reversed()).limit(5)
+        } else if (name.equals("registration") || name.equals("kubejs-item-scan")) {
+            spans.stream().sorted(Comparator.comparing((RecordedEvent event) -> event.getDuration()).reversed()).limit(10)
                 .forEach(s -> print("  %s %.2fms%n", s.getString("detail"), s.getDuration().toNanos() / MS));
         }
     }

@@ -28,7 +28,7 @@ public abstract class GtceuRecipeRegistrationMixin {
         ),
         require = 1
     )
-    private static <T> List<T> jeiOptimize$deferLargeRecipeCopy(Collection<? extends T> recipes) {
+    private static <T> List<T> jeiOptimize$prepareRecipeBatches(Collection<? extends T> recipes) {
         return JeiOptFeatureFlags.batchGtceuRecipeRegistration()
             ? GtceuRecipeRegistrationBatcher.prepare(recipes)
             : List.copyOf(recipes);
@@ -47,7 +47,7 @@ public abstract class GtceuRecipeRegistrationMixin {
         mezz.jei.api.recipe.RecipeType<T> recipeType,
         List<T> recipes
     ) {
-        if (!GtceuRecipeRegistrationBatcher.isDeferredCopy(recipes)) {
+        if (!GtceuRecipeRegistrationBatcher.isBatched(recipes)) {
             registration.addRecipes(recipeType, recipes);
             return;
         }

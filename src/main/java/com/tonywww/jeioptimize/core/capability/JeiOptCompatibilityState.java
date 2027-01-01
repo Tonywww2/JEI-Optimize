@@ -10,10 +10,38 @@ public final class JeiOptCompatibilityState {
         }
     }
 
+    private static volatile java.util.Map<String, String> emptyCallbacks = java.util.Map.of();
+
+    public static void setEmptyCallbacks(java.util.Map<String, String> callbacks) {
+        emptyCallbacks = java.util.Map.copyOf(callbacks);
+    }
+
+    public static String emptyCallback(String title) {
+        return title == null ? null : emptyCallbacks.get(title);
+    }
+
+    public static boolean foreignStartupId(String value) {
+        if (value == null) return false;
+        String normalized = value.toLowerCase(java.util.Locale.ROOT)
+            .replace(" ", "").replace("-", "").replace("_", "");
+        return normalized.equals("jeasync") || normalized.equals("jeiasync")
+            || normalized.equals("justenoughasync") || normalized.equals("justenoughitemsasync");
+    }
+
     private static volatile Startup startup = new Startup(false, false, Publication.UNSUPPORTED);
     private static volatile boolean startupHooksEnabled;
     private static volatile boolean pluginTimerEndSupported;
     private static volatile boolean deferredVisibilitySupported;
+    private static volatile boolean overlappedTextSupported;
+    private static volatile boolean candidateConsumer;
+
+    public static void registerCandidateConsumer() {
+        candidateConsumer = true;
+    }
+
+    public static boolean hasCandidateConsumer() {
+        return candidateConsumer;
+    }
     private record Tooltip(char prefix, boolean trimStrings) {}
     private static volatile Tooltip tooltip = new Tooltip((char) 0, false);
     private static volatile char sharedTextPrefix;
@@ -24,6 +52,10 @@ public final class JeiOptCompatibilityState {
     public static void setStartupContract(Startup contract) {
         startup = contract;
         startupHooksEnabled = contract.supported();
+    }
+
+    public static boolean modernRuntimePublication() {
+        return startup.publication() == Publication.MODERN;
     }
 
     public static boolean isAsyncStartupSupported() {
@@ -49,6 +81,14 @@ public final class JeiOptCompatibilityState {
 
     public static void setDeferredVisibilitySupported(boolean supported) {
         deferredVisibilitySupported = supported;
+    }
+
+    public static boolean isOverlappedTextSupported() {
+        return overlappedTextSupported;
+    }
+
+    public static void setOverlappedTextSupported(boolean supported) {
+        overlappedTextSupported = supported;
     }
 
     public static char tooltipPrefix() {

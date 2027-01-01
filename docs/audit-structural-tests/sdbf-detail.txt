@@ -1,0 +1,39 @@
+handoff categories slices=38 wallMs=4131.622 clientMs=438.240 outsideSlicesMs=3693.383
+phase enchants-books calls=149 items=401 spanMs=239.534 inclusiveMs=1.722 maxMs=0.112 cpuMs=0.000 allocatedBytes=568240
+phase enchants-incompatible calls=209 items=244 spanMs=238.382 inclusiveMs=7.674 maxMs=0.319 cpuMs=15.625 allocatedBytes=403216
+phase enchants-items calls=149 items=31229 spanMs=239.976 inclusiveMs=128.862 maxMs=8.794 cpuMs=140.625 allocatedBytes=23704296
+phase extract calls=606 items=28357 spanMs=10902.588 inclusiveMs=5159.361 maxMs=30.732 cpuMs=4890.625 allocatedBytes=4418208424
+phase first-focus calls=1 items=0 spanMs=75.751 inclusiveMs=75.751 maxMs=75.751 cpuMs=78.125 allocatedBytes=62439440
+detail recipe-batch count=149 elapsedMs=240.598 cpuMs=218.750 allocatedBytes=122959672 jei_enchants:enchant attempted=149 accepted=149 slots=507 options=32153 empty=53 links=0 returned=true firstWaitNs=8000 firstNs=3531600 maxNs=9642300
+phase recipe-entry calls=149 items=32153 spanMs=240.434 inclusiveMs=239.465 maxMs=9.686 cpuMs=218.750 allocatedBytes=122916512
+phase vanilla-client calls=1 items=0 spanMs=0.018 inclusiveMs=0.018 maxMs=0.018 cpuMs=0.000 allocatedBytes=0
+phase vanilla-construction calls=1 items=0 spanMs=20.260 inclusiveMs=20.260 maxMs=20.260 cpuMs=31.250 allocatedBytes=4897728
+phase vanilla-fuel calls=1 items=0 spanMs=149.997 inclusiveMs=149.997 maxMs=149.997 cpuMs=140.625 allocatedBytes=112226824
+phase vanilla-registration calls=1 items=0 spanMs=0.099 inclusiveMs=0.099 maxMs=0.099 cpuMs=0.000 allocatedBytes=1184
+window extract threadUnionMs=5159.361 samples=9 allocSamples=2392 allocWeight=4257345392 classNames=755 classLoadUnionMs=180.749
+sample extract attributes execution=0/9 allocSamples=218/2392 allocWeight=548380632/4257345392
+sample extract class-loader execution=0/9 allocSamples=3/2392 allocWeight=10458544/4257345392
+sample extract client execution=3/9 allocSamples=124/2392 allocWeight=262415960/4257345392
+sample extract components execution=0/9 allocSamples=52/2392 allocWeight=50214584/4257345392
+sample extract enchantments execution=0/9 allocSamples=12/2392 allocWeight=15954256/4257345392
+sample extract index execution=1/9 allocSamples=44/2392 allocWeight=53410584/4257345392
+sample extract text execution=3/9 allocSamples=142/2392 allocWeight=176488544/4257345392
+sample extract tooltip-listener-chain execution=1/9 allocSamples=1771/2392 allocWeight=3107067888/4257345392
+sample extract uid execution=1/9 allocSamples=26/2392 allocWeight=32954400/4257345392
+window vanilla-categories threadUnionMs=170.603 samples=3 allocSamples=65 allocWeight=117646368 classNames=49 classLoadUnionMs=26.959
+window vanilla-client threadUnionMs=0.018 samples=0 allocSamples=0 allocWeight=0 classNames=0 classLoadUnionMs=unknown
+window vanilla-construction threadUnionMs=20.260 samples=0 allocSamples=4 allocWeight=5205040 classNames=27 classLoadUnionMs=17.062
+window vanilla-fuel threadUnionMs=149.997 samples=3 allocSamples=61 allocWeight=112441328 classNames=22 classLoadUnionMs=9.897
+window vanilla-registration threadUnionMs=0.099 samples=0 allocSamples=0 allocWeight=0 classNames=0 classLoadUnionMs=unknown
+part extract//ATTRIBUTES calls=323295 units=323295 inclusiveMs=461.722 residualMs=461.722 allocatedBytes=528752872 incomplete=0
+part extract//ENCHANTMENTS calls=560 units=560 inclusiveMs=3.707 residualMs=3.707 allocatedBytes=800200 incomplete=0
+part extract//GETTER calls=28357 units=28357 inclusiveMs=3947.835 residualMs=714.826 allocatedBytes=4125764448 incomplete=0
+part extract//INDEX_PUT calls=280069 units=280069 inclusiveMs=597.720 residualMs=597.720 allocatedBytes=102743192 incomplete=0
+part extract//TEXT calls=28357 units=28357 inclusiveMs=142.078 residualMs=142.078 allocatedBytes=106591896 incomplete=0
+part extract//TOOLTIP_EVENT calls=26700 units=26700 inclusiveMs=2763.721 residualMs=2625.503 allocatedBytes=3173315344 incomplete=0
+part recipe/jei_enchants:enchant/BUILD calls=149 units=149 inclusiveMs=1.038 residualMs=1.038 allocatedBytes=1669192 incomplete=0
+part recipe/jei_enchants:enchant/LAYOUT calls=149 units=149 inclusiveMs=152.798 residualMs=152.798 allocatedBytes=59672288 incomplete=0
+part recipe/jei_enchants:enchant/SUPPLIER calls=149 units=149 inclusiveMs=154.255 residualMs=0.419 allocatedBytes=61451368 incomplete=0
+part recipe/jei_enchants:enchant/UID calls=32153 units=32153 inclusiveMs=54.357 residualMs=54.357 allocatedBytes=56758872 incomplete=0
+part recipe/jei_enchants:enchant/UNIQUE calls=32153 units=32153 inclusiveMs=4.767 residualMs=4.767 allocatedBytes=3243064 incomplete=0
+part recipe/jei_enchants:enchant/WRITE calls=32153 units=32153 inclusiveMs=5.147 residualMs=5.147 allocatedBytes=797592 incomplete=0

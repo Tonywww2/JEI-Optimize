@@ -1,0 +1,16 @@
+run,frame_start_ms,frame_ms,publication_slices,publication_ms,frame_outside_publication_ms,callbacks_over_8ms
+sdbf-after,43440.69,20.61,1,9.489,11.121,
+sdbf-after,43490.26,66.29,1,45.552,20.738,com.tonywww.slashblade_sendims.compat.jei.JEICompat 44.888
+sdbf-after,43556.55,49.37,1,38.083,11.287,dan200.computercraft.client.integration.jei.JEIComputerCraft 30.767
+sdbf-after,43605.92,16.87,1,1.481,15.389,
+sdbf-after,43639.28,215.62,1,153.296,62.324,dev.latvian.mods.kubejs.integration.forge.jei.JEIPlugin 135.729 | igentuman.nc.compat.jei.JEIPlugin 10.687
+atm9-after,104383.80,15.44,1,8.464,6.976,
+atm9-after,104433.08,45.47,1,39.332,6.138,com.almostreliable.unified.compat.AlmostJEI 36.140
+atm9-after,104478.55,66.77,1,59.776,6.994,slimeknights.tconstruct.plugin.jei.JEIPlugin 55.705
+atm9-after,104545.32,67.27,1,60.344,6.926,dan200.computercraft.client.integration.jei.JEIComputerCraft 52.068
+atm9-after,104612.59,8.34,1,1.291,7.049,
+atm9-after,104629.57,336.09,1,264.994,71.096,dev.latvian.mods.kubejs.integration.forge.jei.JEIPlugin 236.535 | com.possible_triangle.sliceanddice.compat.jei.JEICompat 10.818
+atm11-after,39058.42,65.80,1,54.932,10.868,at.minecraftschurli.mods.arsmagicalegacy.compat.jei.AMJeiPlugin 50.190
+atm11-after,39124.22,40.09,1,14.888,25.202,cy.jdkdigital.trophymanager.compat.jei.JeiCompat 12.462
+atm11-after,39164.31,1049.68,1,1024.099,25.581,dev.latvian.mods.kubejs.integration.jei.KubeJSJEIPlugin 1023.220
+atm11-after,40213.99,199.71,3,113.052,86.658,appeng.client.integrations.jei.JEIPlugin 37.848 | com.leclowndu93150.thaumaturge.compat.jei.ThaumaturgeJEIPlugin 71.603

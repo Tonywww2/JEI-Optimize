@@ -49,6 +49,13 @@ public final class JeiOptConfig {
     static final Supplier<Integer> DIAGNOSTICS_STALL_THRESHOLD_SECONDS;
     static final Supplier<Boolean> DIAGNOSTICS_TOOLTIP_SEARCH_METRICS;
 
+    static final Supplier<Boolean> SYNC_COMPACT_RECIPE_INDEX;
+    static final Supplier<Boolean> ASYNC_BUDGETED_PUBLICATION;
+    static final Supplier<Boolean> ASYNC_FRAME_SLACK;
+    static final Supplier<Boolean> ASYNC_OVERLAPPED_EXTRACTION;
+    static final Supplier<Boolean> ASYNC_PRE_SORT;
+    static final Supplier<Boolean> SYNC_KUBE_JS_HIDE_INDEX;
+    static final Supplier<List<? extends String>> ASYNC_PARALLEL_RECIPE_PLUGINS;
     static final Supplier<Boolean> SYNC_SHARED_RECIPE_INDEX;
     static final Supplier<Boolean> SYNC_CACHE_SCOPE;
     static final Supplier<Boolean> SYNC_BATCH_INGREDIENT_FILTER_INIT;
@@ -268,6 +275,12 @@ public final class JeiOptConfig {
         builder.pop();
 
         builder.push("syncOptimizations");
+        SYNC_COMPACT_RECIPE_INDEX = builder
+            .comment("Pack shared recipe sequences into flat integer arrays at compaction.")
+            .define("compactRecipeIndex", true);
+        SYNC_KUBE_JS_HIDE_INDEX = builder
+            .comment("Optimize supported KubeJS JEI hide scans. Requires restart.")
+            .define("kubeJsHideIndex", true);
         SYNC_SHARED_RECIPE_INDEX = builder
             .comment("Share identical recipe sequences within supported JEI reverse indexes. Requires a client restart.")
             .define("sharedRecipeIndex", true);
@@ -353,6 +366,18 @@ public final class JeiOptConfig {
             .comment("Experimental: capture tooltips on client ticks and build their native substring index on a worker.",
                 "Requires asynchronous startup and a supported stock JEI search backend. Publishes only complete results.")
             .define("tooltipSearchIndex", false);
+        ASYNC_BUDGETED_PUBLICATION = builder
+            .comment("Run runtime callbacks in order across bounded client slices before publishing JEI.")
+            .define("budgetedPublication", true);
+        ASYNC_FRAME_SLACK = builder
+            .comment("Use spare frame time before the FPS limiter for indexing. Tick-only work remains on ticks.")
+            .define("frameSlackScheduling", true);
+        ASYNC_OVERLAPPED_EXTRACTION = builder
+            .comment("Prepare deterministic search text during recipe registration.")
+            .define("overlappedExtraction", true);
+        ASYNC_PRE_SORT = builder
+            .comment("Prepare the initial empty search order from a snapshot of JEI sort indices.")
+            .define("backgroundSort", true);
         ASYNC_ADAPTIVE_SCHEDULING = builder
             .comment("Adapt search slices to queued tasks, recent callback costs and worker backpressure within the tick budget.")
             .define("adaptiveScheduling", true);
@@ -387,6 +412,13 @@ public final class JeiOptConfig {
                 "cancels an in-progress build before",
                 "its runtime can be published. Enabled by default.")
             .define("asyncStartup", true);
+        ASYNC_PARALLEL_RECIPE_PLUGINS = builder
+            .comment("Exact JEI plugin IDs audited for concurrent, read-only recipe collection.",
+                "Only contiguous groups of at least two eligible plugins run concurrently.",
+                "Plugins may only publish through addRecipes. Client-thread policies always take precedence.",
+                "Leave empty unless the plugins have been verified for this modpack.")
+            .defineListAllowEmpty("parallelRecipePlugins", List.of(),
+                entry -> entry instanceof String id && id.contains(":") && JeiMainThreadPluginPolicy.isValidEntry(id));
         ASYNC_MAIN_THREAD_PLUGINS = builder
             .comment(
                 "JEI plugin IDs that must run on the client thread during asynchronous startup.",

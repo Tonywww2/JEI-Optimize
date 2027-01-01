@@ -47,8 +47,7 @@ public abstract class MineColoniesJobToolSlotMixin {
     private Stream<ItemStack> jeiopt$filterTools(Stream<ItemStack> stream, Predicate<ItemStack> check,
         Operation<Stream<ItemStack>> original, @Share("tool") LocalRef<Object> tool,
         @Share("source") LocalRef<List<ItemStack>> source) {
-        Predicate<ItemStack> filter = stream.isParallel() ? check
-            : MineColoniesJobTools.filter(this, tool.get(), source.get(), check);
-        return original.call(stream, filter);
+        var selection = MineColoniesJobTools.select(this, tool.get(), source.get(), stream, check);
+        return original.call(selection.stream(), selection.check());
     }
 }

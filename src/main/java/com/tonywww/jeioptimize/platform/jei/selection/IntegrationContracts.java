@@ -22,6 +22,44 @@ final class IntegrationContracts {
 
     private IntegrationContracts() {}
 
+    static boolean configuredJeiFiles(ClassNode provider, ClassNode adapter) {
+        MethodNode list = find(provider, "getConfigurationsForMod", "(Lcom/mrcrayfish/configured/api/ModContext;)Ljava/util/Set;");
+        MethodNode path = find(adapter, "getPath", "()Ljava/nio/file/Path;");
+        String missingPath = "lambda$getPath$0", exception = "()Ljava/lang/IllegalStateException;";
+        MethodNode missing = find(adapter, missingPath, exception);
+        if (list == null || (list.access & Opcodes.ACC_STATIC) != 0 || path == null || missing == null) {
+            return false;
+        }
+        List<AbstractInsnNode> getPath = instructions(path);
+        if (getPath.size() != 8
+            || !call(getPath.get(2), "net/mezzdev/config/api/schema/IConfigSchema", "getPath", "()Ljava/util/Optional;")
+            || !reference(getPath.get(4), adapter.name, missingPath, exception)
+            || !call(getPath.get(5), "java/util/Optional", "orElseThrow", "(Ljava/util/function/Supplier;)Ljava/lang/Object;")
+            || instructions(missing).stream().noneMatch(op -> op instanceof LdcInsnNode message
+                && "Config schema is inactive: %s".equals(message.cst))) {
+            return false;
+        }
+        String stream = "java/util/stream/Stream";
+        String function = "(Ljava/util/function/Function;)Ljava/util/stream/Stream;";
+        List<AbstractInsnNode> code = instructions(list);
+        int site = -1;
+        for (int i = 0; i < code.size(); i++) {
+            if (call(code.get(i), stream, "flatMap", function)) {
+                if (site != -1) {
+                    return false;
+                }
+                site = i;
+            }
+        }
+        return site >= 3 && site + 2 < code.size()
+            && reference(code.get(site - 3), "mezz/jei/api/runtime/config/IJeiConfigManager", "getConfigFiles", "()Ljava/util/Collection;")
+            && call(code.get(site - 2), stream, "map", function)
+            && reference(code.get(site - 1), "java/util/Collection", "stream", "()Ljava/util/stream/Stream;")
+            && reference(code.get(site + 1), provider.name, "lambda$getConfigurationsForMod$0",
+                "(Lmezz/jei/api/runtime/config/IJeiConfigFile;)Lcom/mrcrayfish/configured/impl/jei/JeiConfig;")
+            && call(code.get(site + 2), stream, "map", function);
+    }
+
     static boolean schemaDescription(ClassNode target) {
         MethodNode method = find(target, "getSchemaDescription",
             "(Lnet/mezzdev/config/schema/ConfigSchema;)Ljava/lang/String;");

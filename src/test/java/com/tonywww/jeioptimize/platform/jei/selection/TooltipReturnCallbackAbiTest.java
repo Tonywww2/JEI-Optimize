@@ -35,6 +35,14 @@ public final class TooltipReturnCallbackAbiTest {
         "AnvilEnchantmentRepresentativeMixin#jeiOptimize$limitCompatibleItems",
         "GrindstoneDisenchantModernMixin#jeiOptimize$limitDisenchantmentItems",
         "ExtendableRecipeCategoryHelperMixin#jeiOptimize$useComposedShulkerRecipeExtension",
+        // OverlapContract.supportsNames verifies argument slots, both local sets and the iterator tail.
+        "OverlappedTextMixin$ParserNames#jeiopt$names",
+        "OverlappedTextMixin$ParserNames#jeiopt$namesWithAliases",
+        "OverlappedTextMixin$InfoNames#jeiopt$names",
+        // TemporaryRecipeUidContract.scratch pins slots 0..4 through the sole List.iterator call.
+        "TemporaryRecipeUidsMixin$Role#jet$markScratch",
+        // TemporaryRecipeUidContract.immutable pins the full record constructor, including its argument loads.
+        "TemporaryRecipeUidsMixin$Bucket#jet$record",
         "IngredientFilterMixin#jeiopt$batchAddAfterConstruction",
         "ForgeMenuBatchMixin$Anvil#jeiOptimize$setInputQuietly",
         "ForgeMenuBatchMixin$Grindstone#jeiOptimize$setInputQuietly"

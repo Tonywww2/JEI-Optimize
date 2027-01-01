@@ -1,5 +1,6 @@
 package com.tonywww.jeioptimize.platform.index.client;
 
+import com.tonywww.jeioptimize.core.diagnostics.client.StageCosts;
 import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.core.runtime.ResourceRevision;
 import com.tonywww.jeioptimize.platform.runtime.client.ClientContext;
@@ -12,15 +13,25 @@ public final class TooltipUseProfile implements AutoCloseable {
     private static final ThreadLocal<TooltipUseProfile> ACTIVE = new ThreadLocal<>();
     private final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
     private TooltipUseProfile previous;
+    private StageCosts costs;
+    private int getter = -1;
     private IIngredientFilterConfig batchConfig;
     private String settings;
     private int calls;
     private int repeats;
     private int unknown;
+    private int timed;
+    private long getterStarted;
+    private long getterNanos;
+    private long longestGetter;
+    private long visibilityNanos;
+    private long appendNanos;
+    private int elements;
 
     public TooltipUseProfile enter() {
         previous = ACTIVE.get();
         ACTIVE.set(this);
+        costs = StageCosts.extraction();
         batchConfig = null;
         return this;
     }
@@ -28,8 +39,30 @@ public final class TooltipUseProfile implements AutoCloseable {
     public static void record(Object receiver, IIngredientFilterConfig config) {
         TooltipUseProfile profile = ACTIVE.get();
         if (profile != null) {
+            int before = profile.repeats;
             profile.observe(receiver, config);
+            profile.getter = StageCosts.start(profile.repeats == before ? StageCosts.Part.GETTER : StageCosts.Part.REPEAT_GETTER);
+            profile.getterStarted = System.nanoTime();
         }
+    }
+
+    public static void endGetter() {
+        TooltipUseProfile profile = ACTIVE.get();
+        if (profile != null && profile.getterStarted != 0) {
+            long elapsed = System.nanoTime() - profile.getterStarted;
+            profile.getterStarted = 0;
+            StageCosts.end(profile.getter);
+            profile.getter = -1;
+            profile.timed++;
+            profile.getterNanos += elapsed;
+            profile.longestGetter = Math.max(profile.longestGetter, elapsed);
+        }
+    }
+
+    public void added(long start, long visible) {
+        visibilityNanos += visible - start;
+        appendNanos += System.nanoTime() - visible;
+        elements++;
     }
 
     private void observe(Object receiver, IIngredientFilterConfig config) {
@@ -74,10 +107,16 @@ public final class TooltipUseProfile implements AutoCloseable {
             ACTIVE.set(previous);
         }
         previous = null;
+        if (costs != null) costs.close();
+        costs = null;
+        getter = -1;
+        getterStarted = 0;
     }
 
     public void report() {
         ModInfo.LOGGER.info("JET tooltip profile calls={} repeats={} unknown={} lastSettings={}", calls, repeats, unknown, settings);
+        ModInfo.LOGGER.info("JET extraction elements={} visibilityUs={} appendUs={} tooltipTimed={} tooltipInclusiveUs={} maxTooltipUs={}",
+            elements, visibilityNanos / 1000, appendNanos / 1000, timed, getterNanos / 1000, longestGetter / 1000);
         seen.clear();
     }
 }

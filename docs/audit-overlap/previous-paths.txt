@@ -1,0 +1,10 @@
+build/nextgen/sdbf-after/profile-run.log
+7585 JEI direct budgeted filter published: generation=2, ingredients=28357, totalMs=20244, flushedStorages=0, fallback=false
+7680 JEI startup layout notifications coalesced: generation=2, refreshedGrids=0, callbacks=96, slices=5, extraDrains=632, extraMs=3561
+build/nextgen/atm9-after/profile-run.log
+8183 JEI native budgeted filter published: generation=2, ingredients=89119, totalMs=42295, retainedBuilders=0, fallback=false
+8466 JEI startup layout notifications coalesced: generation=2, refreshedGrids=1, callbacks=160, slices=6, extraDrains=1646, extraMs=4392
+build/nextgen/atm11-after/profile-run.log
+4819 JEI native builders sealed: generation=1, builders=3, sealMs=115, slowestMs=73, ticks=3
+4820 JEI native budgeted filter published: generation=1, ingredients=43305, totalMs=16867, retainedBuilders=3, fallback=false
+4855 JEI startup layout notifications coalesced: generation=1, refreshedGrids=0, callbacks=101, slices=6, extraDrains=0, extraMs=0

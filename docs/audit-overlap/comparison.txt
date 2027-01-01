@@ -1,0 +1,8 @@
+16-patterns-10000-ids reference wall=26.186ms caller=26.186ms callerAllocated=32205064B
+16-patterns-10000-ids candidate wall=5.445ms caller=5.445ms callerAllocated=77640B
+10000-temporary-rows reference wall=2.841ms caller=2.841ms callerAllocated=3840064B
+10000-temporary-rows candidate wall=1.562ms caller=1.562ms callerAllocated=1400064B
+native-seal-11348 reference wall=18.238ms caller=18.238ms callerAllocated=12015112B
+native-seal-11348 candidate wall=13.941ms caller=0.054ms callerAllocated=184B
+jec-put-2053 reference wall=6.872ms caller=6.872ms callerAllocated=2004256B
+jec-put-2053 candidate wall=4.219ms caller=0.586ms callerAllocated=140560B

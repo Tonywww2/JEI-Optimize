@@ -1,8 +1,11 @@
 package com.tonywww.jeioptimize.dev.client;
 
+import com.tonywww.jeioptimize.platform.diagnostics.client.TraceKeys;
+import com.tonywww.jeioptimize.platform.diagnostics.client.StartupTrace;
 import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
+import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.core.runtime.JeiOptStartupProgressState;
 import com.tonywww.jeioptimize.platform.dev.client.RecipeFocusCheck;
 import com.tonywww.jeioptimize.platform.dev.client.ResultDigest;
@@ -22,14 +25,16 @@ public final class JeiOptBenchmark {
     public static final boolean ENABLED = Boolean.getBoolean("jet.benchmark");
     // Some packs deliberately hide the grid for an empty filter or display a first-join screen.
     // Opt into a distinct endpoint so the measurement cannot be mistaken for a rendered sidebar.
+    private static final boolean IMMEDIATE = Boolean.getBoolean("jet.benchmark.immediate");
     private static final boolean RUNTIME_ONLY = Boolean.getBoolean("jet.benchmark.runtimeOnly");
-    private static final String[] QUERIES = {"", "iron", "$attack", "$durability", "$energy", "$mana",
+    private static final String[] DEFAULT_QUERIES = {"", "iron", "$attack", "$durability", "$energy", "$mana",
         "@minecraft", "@minecolonies", "$tool", "$a", "$zzzzzznotfound", "diamond"};
+    private static final String[] QUERIES = queries();
     private static IJeiRuntime runtime;
     private static Object level;
     private static long worldStarted;
     private static long readyAt;
-    private static long lastFrame;
+    private static long lastFrame, lastFrameId;
     private static int queryCursor;
     private static int readyTicks;
     private static boolean done;
@@ -39,6 +44,40 @@ public final class JeiOptBenchmark {
     private static int deferredVisibility;
 
     private JeiOptBenchmark() {}
+
+    private static String[] queries() {
+        String extra = System.getProperty("jet.benchmark.extraQueries", "");
+        if (extra.isBlank()) return DEFAULT_QUERIES;
+        var queries = new java.util.ArrayList<>(List.of(DEFAULT_QUERIES));
+        for (String term : extra.split(";")) if (!term.isBlank()) queries.add(term.strip());
+        return queries.toArray(String[]::new);
+    }
+
+    private static void settings(Minecraft client, String phase) {
+        if (!StartupProfile.ENABLED) return;
+        try {
+            var options = client.options;
+            String language = client.getLanguageManager().getSelected();
+            String packs = TraceKeys.hash(client.getResourcePackRepository().getSelectedIds().toString());
+            ModInfo.LOGGER.info("JET effective {} generation={} fps={} vsync={} distance={} effectiveDistance={} lang={} "
+                    + "packs={} immediate={} warmupTicks={} firstQuery={} queries={} runtimeOnly={} traceStages={} "
+                    + "disableNextGeneration={} disableFrameSlackScheduling={} disableCategoryNames={} "
+                    + "experimentalCategoryNames={} persistSearchFragments={} directSuppliers={}",
+                phase, JeiOptRuntimeState.currentGeneration(), options.framerateLimit().get(), options.enableVsync().get(),
+                options.renderDistance().get(), options.getEffectiveRenderDistance(), language, packs, IMMEDIATE,
+                IMMEDIATE ? 0 : 60, IMMEDIATE ? "iron" : "empty", QUERIES.length, RUNTIME_ONLY, StartupTrace.ENABLED,
+                Boolean.getBoolean("jet.disableNextGeneration"), Boolean.getBoolean("jet.disableFrameSlackScheduling"),
+                Boolean.getBoolean("jet.disableCategoryNames"), Boolean.getBoolean("jet.experimentalCategoryNames"),
+                Boolean.getBoolean("jet.persistSearchFragments"),
+                Boolean.getBoolean("jet.experimentalDirectSuppliers"));
+            if (StartupTrace.ENABLED) StartupTrace.row("settings", phase, options.framerateLimit().get(),
+                options.enableVsync().get(), options.renderDistance().get(), options.getEffectiveRenderDistance(), language,
+                packs, IMMEDIATE, RUNTIME_ONLY, System.getProperty("jet.benchmark.tooltipPrefix", "$"), QUERIES.length);
+        } catch (RuntimeException | LinkageError failure) {
+            ModInfo.LOGGER.warn("JET benchmark could not read client settings", failure);
+            if (StartupTrace.ENABLED) StartupTrace.row("error", "settings", phase);
+        }
+    }
 
     public static void runtimeAvailable(IJeiRuntime available) {
         if (ENABLED) {
@@ -71,7 +110,7 @@ public final class JeiOptBenchmark {
         previousFilter = null;
         worldStarted = 0;
         readyAt = 0;
-        lastFrame = 0;
+        lastFrame = lastFrameId = 0;
         queryCursor = 0;
         readyTicks = 0;
         done = false;
@@ -90,6 +129,7 @@ public final class JeiOptBenchmark {
             level = minecraft.level;
             worldStarted = System.nanoTime();
             mark("world-ready", 0);
+            settings(minecraft, "world-ready");
         }
         if (done) {
             return;
@@ -125,10 +165,11 @@ public final class JeiOptBenchmark {
                 JeiOptRuntimeState.currentGeneration(), minecraft.screen == null ? "none" : minecraft.screen.getClass().getName(),
                 (readyAt - worldStarted) / 1_000_000L);
         }
-        if (readyAt == 0 || ++readyTicks <= 60) {
+        int warmup = IMMEDIATE ? 0 : 60;
+        if (readyAt == 0 || ++readyTicks <= warmup) {
             return;
         }
-        if (readyTicks == 61 && Boolean.getBoolean("jet.benchmark.requireBookmarks")) {
+        if (readyTicks == warmup + 1 && Boolean.getBoolean("jet.benchmark.requireBookmarks")) {
             Object bookmarks = runtime.getBookmarkOverlay();
             try {
                 if (!Boolean.TRUE.equals(bookmarks.getClass().getMethod("isListDisplayed").invoke(bookmarks))) {
@@ -142,10 +183,23 @@ public final class JeiOptBenchmark {
         var filter = runtime.getIngredientFilter();
         if (previousFilter == null) {
             previousFilter = filter.getFilterText();
+            settings(minecraft, "query-start");
             mark("query-start", System.nanoTime() - worldStarted);
         }
         if (queryCursor < QUERIES.length * 10) {
             int index = queryCursor % QUERIES.length;
+            if (IMMEDIATE && index < 2) index = 1 - index; // first real search before the empty filter
+            if ((IMMEDIATE || StartupTrace.ENABLED) && queryCursor == (IMMEDIATE ? 1 : 2) && StartupProfile.ENABLED
+                && (StartupTrace.ENABLED || !System.getProperty("jet.benchmark.focus", "").isBlank())) {
+                try (var timing = StartupProfile.phase("first-focus")) {
+                    if (StartupTrace.ENABLED) StartupTrace.row("focus-pass", "first");
+                    RecipeFocusCheck.run(runtime);
+                    StartupProfile.mark("first-focus");
+                } catch (RuntimeException | LinkageError failure) {
+                    if (StartupTrace.ENABLED) StartupTrace.row("error", "first-focus", failure.getClass().getName());
+                    ModInfo.LOGGER.warn("JET initial focus lookup failed", failure);
+                }
+            }
             Sample query = new Sample();
             query.kind = "query";
             query.generation = JeiOptRuntimeState.currentGeneration();
@@ -154,12 +208,15 @@ public final class JeiOptBenchmark {
             if (queryText.startsWith("$")) {
                 queryText = System.getProperty("jet.benchmark.tooltipPrefix", "$") + queryText.substring(1);
             }
-            boolean firstSearch = StartupProfile.active() && queryCursor == 1;
+            boolean firstSearch = StartupProfile.active() && queryCursor == (IMMEDIATE ? 0 : 1);
             List<ItemStack> results;
             try (var phase = firstSearch ? StartupProfile.phase("first-search") : null) {
                 long started = System.nanoTime();
                 filter.setFilterText(queryText);
-                results = filter.getFilteredIngredients(VanillaTypes.ITEM_STACK);
+                try (var catalog = StartupTrace.ENABLED && (queryCursor < QUERIES.length || queryCursor >= QUERIES.length * 9)
+                    ? StartupTrace.query(queryCursor < QUERIES.length ? "first" : "last", index) : null) {
+                    results = filter.getFilteredIngredients(VanillaTypes.ITEM_STACK);
+                }
                 query.count = results.size();
                 query.nanos = System.nanoTime() - started;
             }
@@ -167,30 +224,56 @@ public final class JeiOptBenchmark {
             if (firstSearch) {
                 StartupProfile.mark("first-search");
             }
-            if (StartupProfile.ENABLED && queryCursor >= QUERIES.length * 9) {
+            boolean last = queryCursor >= QUERIES.length * 9;
+            if (StartupProfile.ENABLED && (last || StartupTrace.ENABLED && queryCursor < QUERIES.length)) {
                 try {
-                    ResultDigest digest = ResultDigest.of(runtime, results);
-                    ModInfo.LOGGER.info("JET result index={} count={} sha256={} itemOrder={} itemCounts={} stackMultiset={}",
+                    if (last && "iron".equals(queryText) && Boolean.getBoolean("jet.benchmark.traceIron")) {
+                        RecipeFocusCheck.traceIron(results);
+                    }
+                    String pass = last ? "last" : "first";
+                    ResultDigest digest = ResultDigest.of(runtime, results, StartupTrace.ENABLED
+                        ? pass + "/" + index : null);
+                    if (StartupTrace.ENABLED) StartupTrace.row("query", pass, index, TraceKeys.hash(queryText), results.size(),
+                        digest.ordered(), digest.itemOrder(), digest.itemCounts(), digest.stackMultiset());
+                    if (last) ModInfo.LOGGER.info("JET result index={} count={} sha256={} itemOrder={} itemCounts={} stackMultiset={}",
                         index, results.size(), digest.ordered(), digest.itemOrder(), digest.itemCounts(), digest.stackMultiset());
                 } catch (RuntimeException | LinkageError failure) {
                     // Incomplete comparisons must be conspicuous, but cannot prevent the benchmark from exiting.
+                    if (StartupTrace.ENABLED) StartupTrace.row("error", "digest", index, failure.getClass().getName());
                     ModInfo.LOGGER.warn("JET result digest unavailable for query {}", index, failure);
                 }
             }
             queryCursor++;
             return;
         }
-        if (StartupProfile.ENABLED) {
-            try {
+        if (StartupProfile.ENABLED && (!IMMEDIATE || StartupTrace.ENABLED)) {
+            try (var timing = StartupProfile.phase(StartupTrace.ENABLED ? "last-focus" : "first-focus")) {
+                if (StartupTrace.ENABLED) StartupTrace.row("focus-pass", "last");
                 RecipeFocusCheck.run(runtime);
+                if (StartupTrace.ENABLED || !System.getProperty("jet.benchmark.focus", "").isBlank()) {
+                    StartupProfile.mark(StartupTrace.ENABLED ? "last-focus" : "first-focus");
+                }
             } catch (RuntimeException | LinkageError failure) {
+                if (StartupTrace.ENABLED) StartupTrace.row("error", "focus", failure.getClass().getName());
                 ModInfo.LOGGER.warn("JET focus lookup failed", failure);
             }
         }
         filter.setFilterText(previousFilter);
         done = true;
+        if (StartupTrace.ENABLED) StartupTrace.finish(JeiOptRuntimeState.currentGeneration(), true);
         mark("complete", System.nanoTime() - worldStarted);
         ModInfo.LOGGER.info("JET benchmark complete: queries={}, generation={}", queryCursor, JeiOptRuntimeState.currentGeneration());
+        if (StartupProfile.ENABLED && Boolean.getBoolean("jet.benchmark.dumpReadyHeap")) {
+            // Optional local MAT input. Run after the timed window and all functional probes.
+            try {
+                var bean = java.lang.management.ManagementFactory.getPlatformMXBean(
+                    com.sun.management.HotSpotDiagnosticMXBean.class);
+                bean.dumpHeap("ready.hprof", true);
+                ModInfo.LOGGER.info("JET live heap saved to ready.hprof");
+            } catch (java.io.IOException | RuntimeException | LinkageError failure) {
+                ModInfo.LOGGER.warn("JET benchmark live heap unavailable", failure);
+            }
+        }
         if (Boolean.getBoolean("jet.benchmark.autoExit")) {
             minecraft.stop();
         }
@@ -206,16 +289,20 @@ public final class JeiOptBenchmark {
         } else if (worldStarted == 0) {
             // Keep the start of the frame which will enter JEI startup.
             lastFrame = now;
+            lastFrameId = JeiOptClientTickQueue.frameId();
             return;
         }
         if (lastFrame != 0) {
             Sample frame = new Sample();
             frame.kind = "frame";
+            frame.frameId = lastFrameId;
+            frame.queueNs = JeiOptClientTickQueue.previousFrameWork();
             frame.nanos = now - lastFrame;
             frame.generation = JeiOptRuntimeState.currentGeneration();
             frame.commit();
         }
         lastFrame = now;
+        lastFrameId = JeiOptClientTickQueue.frameId();
     }
 
     public static void sidebarDrawn() {
@@ -242,6 +329,8 @@ public final class JeiOptBenchmark {
     @StackTrace(false)
     public static final class Sample extends Event {
         public String kind;
+        public long frameId = JeiOptClientTickQueue.frameId();
+        public long queueNs;
         public long nanos;
         public long generation;
         public int index;

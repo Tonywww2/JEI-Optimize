@@ -1,0 +1,7 @@
+group,slice,frame_start_since_jei_ms,frame_ms,publication_start_since_jei_ms,publication_ms,outer_frame_remainder_ms,callbacks_over_8ms
+sdbf-before,1,43273.94,8483.42,43274.00,8432.094,51.326,SlashBlade Sendims 36.585 + CC Tweaked 26.184 + KubeJS 8349.022 + NuclearCraft 9.251
+sdbf-after,1,43440.69,20.61,43444.46,9.489,11.121,
+sdbf-after,2,43490.26,66.29,43493.50,45.552,20.738,SlashBlade Sendims 44.888
+sdbf-after,3,43556.55,49.37,43559.95,38.083,11.287,CC Tweaked 30.767
+sdbf-after,4,43605.92,16.87,43609.83,1.481,15.389,
+sdbf-after,5,43639.28,215.62,43642.28,153.296,62.324,KubeJS 135.729 + NuclearCraft 10.687

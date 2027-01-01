@@ -1,0 +1,51 @@
+[transfer1]
+JET_TRANSFER121 installed isolated test
+JET_TRANSFER121 JEI callback received
+JET_TRANSFER121 fixture original=CREATIVE giftSlot=9
+JET_TRANSFER121 sent vanilla creative slot packet
+JET_TRANSFER121 server fixture synced gridEmpty=true inventoryIngots=1
+JET_TRANSFER121 IRecipesGui.show output=minecraft:iron_nugget
+JET_TRANSFER121 rendered target=minecraft:iron_nugget visibleLayouts=1 frames=4
+JET_TRANSFER121 actual transfer controller invoked, awaiting server and client grid
+JET_TRANSFER121 ingotSlot=4 count=1 resultSlot=0 nuggets=9
+JET_TRANSFER121 confirmed server=ingotSlot=4 count=1 resultSlot=0 nuggets=9 client=ingotSlot=4 count=1 resultSlot=0 nuggets=9
+JET_TRANSFER121 restored game type
+JET_TRANSFER121 PASS frames=4 inventoryFrames=16 serverAndClient=iron_ingot_to_9_nuggets elapsedMs=688
+[transfer26-2]
+JET_TRANSFER26 installed isolated test
+JET_TRANSFER26 JEI callback received
+JET_TRANSFER26 fixture original=SURVIVAL giftSlot=9
+JET_TRANSFER26 sent vanilla creative slot packet
+JET_TRANSFER26 server fixture synced gridEmpty=true inventoryIngots=1
+JET_TRANSFER26 unrestricted categories=17 cachedOrderMatches=true names=[minecraft:crafting, minecraft:anvil, minecraft:blasting, minecraft:blasting_fuel, minecraft:brewing, minecraft:campfire_cooking, minecraft:compostable, minecraft:grindstone, minecraft:smelting, minecraft:smelting_fuel, minecraft:smithing, minecraft:smoking, minecraft:smoking_fuel, minecraft:stonecutting, minecraft:tag_recipes/block, minecraft:tag_recipes/fluid, minecraft:tag_recipes/item]
+JET_TRANSFER26 live hide smelting visible=16
+JET_TRANSFER26 live unhide restored=17
+JET_TRANSFER26 iron_ingot INPUT crafting=38
+JET_TRANSFER26 iron_ingot OUTPUT crafting=2
+JET_TRANSFER26 IRecipesGui.show output=minecraft:iron_nugget
+JET_TRANSFER26 rendered target=ResourceKey[minecraft:recipe / minecraft:iron_nugget] visibleLayouts=1 frames=7
+JET_TRANSFER26 actual transfer controller invoked, awaiting server and client grid
+JET_TRANSFER26 ingotSlot=4 count=1 resultSlot=0 nuggets=9
+JET_TRANSFER26 confirmed server=ingotSlot=4 count=1 resultSlot=0 nuggets=9 client=ingotSlot=4 count=1 resultSlot=0 nuggets=9
+JET_TRANSFER26 restored game type
+JET_TRANSFER26 PASS frames=7 inventoryFrames=15 serverAndClient=iron_ingot_to_9_nuggets elapsedMs=656
+[dev121-reload]
+JET benchmark reloading during indexing: progress=0.25, expected=1688
+JET benchmark index verified: ingredients=1688, infoCache=-1, missing=0
+JET focus item=minecraft:iron_ingot role=INPUT recipes=57 minecolonies=0
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=12 minecolonies=0
+JET focus item=minecraft:iron_ingot role=INPUT recipes=57 minecolonies=0
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=12 minecolonies=0
+JET benchmark complete: queries=120, generation=2
+[devforge-2]
+JET focus item=minecraft:iron_ingot role=INPUT recipes=90 minecolonies=0
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=18 minecolonies=0
+JET focus item=minecraft:iron_ingot role=INPUT recipes=90 minecolonies=0
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=18 minecolonies=0
+JET benchmark complete: queries=120, generation=2
+[dev26-1]
+JET focus item=minecraft:iron_ingot role=INPUT recipes=63 minecolonies=0
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=8 minecolonies=0
+JET focus item=minecraft:iron_ingot role=INPUT recipes=63 minecolonies=0
+JET focus item=minecraft:iron_ingot role=OUTPUT recipes=8 minecolonies=0
+JET benchmark complete: queries=120, generation=1

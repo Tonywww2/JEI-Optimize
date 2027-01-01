@@ -66,7 +66,9 @@ public final class TooltipDeferredStorageTest {
         DeferredNativeSearchStorage failing = new DeferredNativeSearchStorage(failingBuilder, Builder.class);
         try { failing.finish(); throw new AssertionError("seal failure hidden"); } catch (IllegalArgumentException expected) {}
         try { failing.finish(); throw new AssertionError("failed builder reused"); } catch (IllegalStateException expected) {}
+        check(!DeferredNativeSearchStorage.audited(builder.getClass()), "custom builders stay on their owner");
         for (String argument : arguments) {
+            if (argument.contains("=")) continue;
             try (ZipFile archive = new ZipFile(argument)) {
                 if (archive.getEntry("mezz/jei/common/search/BakedSubstringIndexBuilder.class") == null) {
                     continue;
@@ -100,15 +102,43 @@ public final class TooltipDeferredStorageTest {
                 storagePut.invoke(captured.value(), "duplicate", identity);
             }
             Object baseline = builderType.getMethod("build").invoke(baselineBuilder);
-            captured.finish();
+            var target = captured.storages().get(0);
+            boolean audited = DeferredNativeSearchStorage.audited(target.builderClass());
+            if (archive.toString().endsWith("29.43.0.106.jar")) {
+                check(audited, "verified baked implementation expected");
+            }
+            if (audited) {
+                var detached = target.detach();
+                var ready = CompletableFuture.supplyAsync(detached::seal).join();
+                try {
+                    detached.seal();
+                    throw new AssertionError("duplicate build");
+                } catch (IllegalStateException expected) {}
+                check(CompletableFuture.supplyAsync(() -> {
+                    try { target.install(ready); return false; } catch (IllegalStateException expected) { return true; }
+                }).join(), "installation must return to the client");
+                storagePut.invoke(baseline, "late", 3000);
+                storagePut.invoke(captured.value(), "late", 3000);
+                target.install(ready);
+                var cancelled = new DeferredNativeSearchStorage(builderClass.getConstructor().newInstance(), builderType);
+                var frozen = cancelled.detach();
+                cancelled.discard();
+                var result = CompletableFuture.supplyAsync(frozen::seal).join();
+                try {
+                    cancelled.install(result);
+                    throw new AssertionError("stale build installed");
+                } catch (IllegalStateException expected) {}
+            } else {
+                captured.finish();
+            }
             Method query = storageType.getMethod("getSearchResults", String.class, Consumer.class);
-            for (String text : List.of("", "i", "iron", "attack", "durability", "mana", "\u4e2d", "\ud83d", " ", "absent", "duplicate")) {
+            for (String text : List.of("", "i", "iron", "attack", "durability", "mana", "\u4e2d", "\ud83d", " ", "absent", "duplicate", "late")) {
                 check(results(query, baseline, text).equals(results(query, captured.value(), text)), "native query differs: " + text);
             }
             storagePut.invoke(baseline, "runtime-unique", 2000);
             storagePut.invoke(captured.value(), "runtime-unique", 2000);
             check(results(query, baseline, "runtime").equals(results(query, captured.value(), "runtime")), "native runtime addition differs");
-            System.out.println("Deferred native builder differential passed: " + archive.getFileName());
+            System.out.println("Deferred native builder differential passed: " + archive.getFileName() + " worker=" + audited);
         }
     }
 

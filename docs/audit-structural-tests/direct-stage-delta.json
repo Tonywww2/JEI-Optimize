@@ -1,0 +1,293 @@
+{
+  "runs": [
+    "v6_a1",
+    "v6_a2",
+    "direct"
+  ],
+  "unit": "(plugin,category,recipe_id,wrapper) keys with any unequal ordered records within each stage, including multiplicity",
+  "columns": [
+    "AA",
+    "AB",
+    "AB minus AA"
+  ],
+  "counts": {
+    "minecraft:crafting": {
+      "accept": [
+        0,
+        0,
+        0
+      ],
+      "link": [
+        0,
+        0,
+        0
+      ],
+      "options/INPUT": [
+        93,
+        93,
+        0
+      ],
+      "options/OUTPUT": [
+        44,
+        44,
+        0
+      ],
+      "role/CRAFTING_STATION": [
+        0,
+        0,
+        0
+      ],
+      "role/INPUT": [
+        3,
+        3,
+        0
+      ],
+      "role/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "role/RENDER_ONLY": [
+        0,
+        0,
+        0
+      ],
+      "slot/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "slot/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/OUTPUT": [
+        0,
+        0,
+        0
+      ]
+    },
+    "minecraft:smoking": {
+      "accept": [
+        0,
+        0,
+        0
+      ],
+      "options/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "options/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "options/RENDER_ONLY": [
+        73,
+        73,
+        0
+      ],
+      "role/CRAFTING_STATION": [
+        0,
+        0,
+        0
+      ],
+      "role/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "role/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "role/RENDER_ONLY": [
+        73,
+        73,
+        0
+      ],
+      "slot/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "slot/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "slot/RENDER_ONLY": [
+        0,
+        0,
+        0
+      ],
+      "write/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/RENDER_ONLY": [
+        0,
+        0,
+        0
+      ]
+    },
+    "minecraft:smelting": {
+      "accept": [
+        0,
+        0,
+        0
+      ],
+      "options/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "options/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "options/RENDER_ONLY": [
+        542,
+        542,
+        0
+      ],
+      "role/CRAFTING_STATION": [
+        0,
+        0,
+        0
+      ],
+      "role/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "role/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "role/RENDER_ONLY": [
+        542,
+        542,
+        0
+      ],
+      "slot/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "slot/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "slot/RENDER_ONLY": [
+        0,
+        0,
+        0
+      ],
+      "write/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/RENDER_ONLY": [
+        0,
+        0,
+        0
+      ]
+    },
+    "minecraft:blasting": {
+      "accept": [
+        0,
+        0,
+        0
+      ],
+      "options/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "options/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "options/RENDER_ONLY": [
+        356,
+        356,
+        0
+      ],
+      "role/CRAFTING_STATION": [
+        0,
+        0,
+        0
+      ],
+      "role/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "role/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "role/RENDER_ONLY": [
+        356,
+        356,
+        0
+      ],
+      "slot/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "slot/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "slot/RENDER_ONLY": [
+        0,
+        0,
+        0
+      ],
+      "write/INPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/OUTPUT": [
+        0,
+        0,
+        0
+      ],
+      "write/RENDER_ONLY": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

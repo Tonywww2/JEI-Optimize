@@ -4,6 +4,39 @@ All notable changes to Just Enough Threads are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.15.3
+
+### Improved
+
+- JEI can now use spare time before the FPS limiter to build the search index.
+  At high FPS caps, JET uses shorter batches and reduces the time that category
+  registration and sidebar updates spend waiting for the next tick.
+- JET prepares some search terms during recipe registration and sorts the initial
+  item list in the background. It checks the visible items and sort order before
+  showing the sidebar.
+- JEI runs startup callbacks in order across multiple ticks and combines repeated
+  sidebar refreshes. Individual mod callbacks can still cause frame spikes.
+- Reduced memory use for shared recipe lists and repeated work when supported
+  KubeJS scripts hide items. Improved recipe registration for large modpacks.
+
+### Configuration
+
+The new scheduling and indexing options are enabled by default. No config reset
+is needed. If frame times get worse during startup, set `frameSlackScheduling`
+to `false` under `[async]` in `config/justenoughthreads-client.toml` and restart
+the client.
+
+### 中文更新说明
+
+- JEI 可以利用限帧前的空闲时间构建搜索索引。高帧率下采用更短的批次，减少分类注册和侧栏更新等待下一个 tick 的时间。
+- 注册配方时提前准备部分搜索词，在后台完成初始物品列表排序，并在显示侧栏前核对可见物品和排序结果。
+- 按原顺序分批执行启动回调，合并重复的侧栏刷新。单个模组的耗时回调仍可能造成卡顿。
+- 降低共享配方列表的内存开销，减少受支持的 KubeJS 脚本隐藏物品时的重复计算，优化大型整合包的配方注册。
+
+上述调度和索引优化默认开启，无需重置配置。如果启动时卡顿加重，可将
+`config/justenoughthreads-client.toml` 中 `[async]` 下的 `frameSlackScheduling`
+设为 `false`，然后重启客户端。
+
 ## 0.15.2
 
 ### Improved

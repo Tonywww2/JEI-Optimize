@@ -1,5 +1,6 @@
 package com.tonywww.jeioptimize.platform.jei.client;
 
+import com.tonywww.jeioptimize.platform.diagnostics.client.StartupTrace;
 import com.tonywww.jeioptimize.compat.celestialforge.CelestialForgeReinforceCache;
 import com.tonywww.jeioptimize.compat.embers.client.EmbersDawnstoneAnvilCompactor;
 import com.tonywww.jeioptimize.compat.ironfurnaces.client.IronFurnacesGeneratorCompactor;
@@ -9,12 +10,15 @@ import com.tonywww.jeioptimize.compat.sfm.client.SfmFallingAnvilCache;
 import com.tonywww.jeioptimize.compat.sfm.client.SfmFallingAnvilRepresentativeLimiter;
 import com.tonywww.jeioptimize.compat.ultimatecar.client.UltimateCarWorkshopCompactor;
 import com.tonywww.jeioptimize.core.ModInfo;
+import com.tonywww.jeioptimize.core.capability.JeiOptCompatibilityState;
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.core.diagnostics.JeiMemoryDiagnostics;
 import com.tonywww.jeioptimize.core.diagnostics.client.JeiOptStartupDiagnostics;
 import com.tonywww.jeioptimize.core.index.client.AsyncIngredientFilterBuilder;
 import com.tonywww.jeioptimize.core.index.client.TooltipFilterBuild;
 import com.tonywww.jeioptimize.core.index.client.TooltipSearchShadow;
+import com.tonywww.jeioptimize.core.publication.client.JeiOptRuntimePublication;
+import com.tonywww.jeioptimize.core.publication.client.InitialIngredientOrder;
 import com.tonywww.jeioptimize.core.publication.client.JeiOptFilterBootstrap;
 import com.tonywww.jeioptimize.core.recipe.JeiRecipeGenerationLimiter;
 import com.tonywww.jeioptimize.core.recipe.client.BrewingRecipeIndex;
@@ -41,6 +45,11 @@ public final class JeiOptStartupDriver {
         if (!JeiOptFeatureFlags.enabled()) {
             return false;
         }
+        long previous = JeiOptRuntimeState.currentGeneration();
+        JeiOptRuntimePublication.cancelDelivery(previous);
+        if (!JeiOptRuntimeState.isCurrent(previous)) {
+            return true;
+        }
         long generation = JeiOptRuntimeState.beginStart();
         if (!JeiOptRuntimeState.isCurrent(generation)) {
             return true;
@@ -53,6 +62,10 @@ public final class JeiOptStartupDriver {
         if (!JeiOptFeatureFlags.asyncStartup() || !minecraft.isSameThread()) {
             return false;
         }
+        if (ClientPluginStages.foreignOwner()) {
+            ModInfo.LOGGER.warn("JET leaves JEI startup to the existing dispatcher because exclusive ownership is unavailable");
+            return false;
+        }
         JeiOptFilterBootstrap.begin(generation);
         if (!JeiOptRuntimeState.isCurrent(generation)) {
             return true;
@@ -62,7 +75,15 @@ public final class JeiOptStartupDriver {
             + "responsive and JEI overlays appear when startup finishes.");
         JeiOptExecutors.runJeiStartAsync(generation, () -> {
             try {
-                start.run();
+                try {
+                    start.run();
+                } finally {
+                    if (JeiOptCompatibilityState.hasCandidateConsumer()) {
+                        com.tonywww.jeioptimize.platform.compat.candidates.ItemCandidates.clear(generation);
+                    }
+                    InitialIngredientOrder.clear(generation);
+                    com.tonywww.jeioptimize.platform.index.client.OverlappedSearchText.clear(generation);
+                }
                 JeiOptStartupProgressState.markRuntimeComplete(generation);
             } catch (Throwable failure) {
                 JeiOptStartupDiagnostics.cancelTiming(generation);
@@ -93,6 +114,7 @@ public final class JeiOptStartupDriver {
         clearRuntimeWork(generation);
         if (JeiOptRuntimeState.isCurrent(generation)) {
             JeiOptExecutors.configureWorkerThreads(JeiOptFeatureFlags.workerThreads());
+            if (StartupTrace.ENABLED) StartupTrace.start(generation);
             JeiOptStartupDiagnostics.starting(generation);
         }
     }
@@ -120,13 +142,21 @@ public final class JeiOptStartupDriver {
     }
 
     public static void onRuntimeUnavailable() {
-        onJeiStopping();
+        if (!JeiOptRuntimePublication.unwinding()) {
+            onJeiStopping();
+        }
     }
 
     public static void onJeiStopping() {
         long generation = JeiOptRuntimeState.currentGeneration();
+        JeiOptRuntimePublication.cancelDelivery(generation);
+        if (!JeiOptRuntimeState.isCurrent(generation)) {
+            return;
+        }
         boolean cancelledStartup = JeiOptExecutors.cancelJeiStart();
         Cleanup cleanup = new Cleanup(generation);
+        if (StartupTrace.ENABLED) cleanup.run(() -> StartupTrace.finish(generation, false));
+        cleanup.run(() -> InitialIngredientOrder.clear(generation));
         cleanup.run(() -> JeiMemoryDiagnostics.finish(generation, "stopped"));
         cleanup.run(() -> JeiOptStartupProgressState.cancel(generation));
         if (JeiOptRuntimeState.isCurrent(generation)) {
@@ -141,6 +171,7 @@ public final class JeiOptStartupDriver {
 
     private static void clearRuntimeWork(long generation) {
         Cleanup cleanup = new Cleanup(generation);
+        cleanup.run(() -> com.tonywww.jeioptimize.platform.index.client.OverlappedSearchText.clear(generation));
         cleanup.run(AsyncIngredientFilterBuilder::cancelInFlight);
         cleanup.run(TooltipFilterBuild::cancelAll);
         cleanup.run(TooltipSearchShadow::cancelAll);

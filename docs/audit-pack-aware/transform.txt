@@ -1,0 +1,7 @@
+10000-role-lists reference wall=3.798ms allocated=15000070B
+10000-role-lists candidate wall=1.205ms allocated=3800016B
+28357-order-no-io reference wall=1.635ms allocated=226872B
+28357-order-no-io candidate wall=0.150ms allocated=482144B
+7-predicates reference wall=0.282ms allocated=384B
+7-predicates candidate wall=0.234ms allocated=1144B
+7-predicates cold-build wall=0.814ms allocated=1050888B

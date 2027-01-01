@@ -5,9 +5,11 @@ import com.tonywww.jeioptimize.compat.gtceu.GtceuRecipeRegistrationBatcher;
 import com.tonywww.jeioptimize.core.diagnostics.JeiRuntimeGeneration;
 import com.tonywww.jeioptimize.core.recipe.client.BrewingRecipeIndex;
 import com.tonywww.jeioptimize.core.recipe.client.SharedRecipeIndex;
+import com.tonywww.jeioptimize.core.recipe.client.TooltipSharedRecipeIndexTest;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.core.runtime.ResourceRevision;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
+import com.tonywww.jeioptimize.platform.compat.create.CreateRecipeExclusions;
 import com.tonywww.jeioptimize.platform.jei.client.JeiOptStartupDriver;
 
 import java.util.ArrayList;
@@ -23,8 +25,15 @@ public final class TooltipRecipeLifecycleTest {
         verifyFuelKeys();
         verifyPairCoverage();
         verifyRegistrationBatches();
+        verifyCreateExclusionIndex();
+        TooltipRecipeCandidatesTest.verify();
+        com.tonywww.jeioptimize.platform.recipe.client.TooltipCategoryProjectionTest.verify();
+        com.tonywww.jeioptimize.core.snapshot.TooltipCandidateDirectoryTest.main(new String[0]);
+        com.tonywww.jeioptimize.platform.compat.nuclearcraft.TooltipIsotopeNamesTest.main(new String[0]);
+        com.tonywww.jeioptimize.core.index.TooltipSearchFragmentsTest.main(new String[0]);
         verifyIndex();
         verifySharedPostings();
+        TooltipSharedRecipeIndexTest.verify();
         verifyReinforceScope();
         verifyTeardown();
         verifyReentrantTeardown();
@@ -173,12 +182,36 @@ public final class TooltipRecipeLifecycleTest {
         }
     }
 
+    private static void verifyCreateExclusionIndex() {
+        String item = new String("ore");
+        String other = new String("ore");
+        var source = List.of(1, 2, 3, 4, 5, 6, 7);
+        var index = new CreateRecipeExclusions<>(source, recipe -> switch (recipe) {
+            case 1, 5, 7 -> null;
+            case 2, 3 -> item;
+            default -> other;
+        });
+        List<Integer> seen = new ArrayList<>();
+        index.candidates(item).forEachRemaining(seen::add);
+        check(seen.equals(List.of(1, 2, 3, 5, 7)), "Create preserves ordered dynamic predicates and item identity");
+        seen.clear();
+        index.candidates(new Object()).forEachRemaining(seen::add);
+        check(seen.equals(List.of(1, 5, 7)), "unknown ingredients remain visible even on a miss");
+        seen.clear();
+        index.candidates(null).forEachRemaining(seen::add);
+        check(seen.equals(source), "unknown probe runs the unmodified comparison");
+        ResourceRevision.advance();
+        seen.clear();
+        index.candidates(item).forEachRemaining(seen::add);
+        check(seen.equals(source), "Create falls back after a reload");
+    }
+
     private static void verifyRegistrationBatches() {
         int limit = GtceuRecipeRegistrationBatcher.BATCH_SIZE;
         List<Integer> values = java.util.stream.IntStream.range(0, 2 * limit + 1).boxed().toList();
-        check(!GtceuRecipeRegistrationBatcher.isDeferredCopy(
+        check(!GtceuRecipeRegistrationBatcher.isBatched(
             GtceuRecipeRegistrationBatcher.prepare(values.subList(0, limit))), "small registrations use a snapshot");
-        // Indexed reads on the deferred list restart iteration. Count traversals to guard against a quadratic loop.
+        // Registration, retries by the caller, and random access must not re-enumerate the source.
         int[] traversals = {0};
         var source = new java.util.AbstractCollection<Integer>() {
             @Override public int size() { return values.size(); }
@@ -188,12 +221,14 @@ public final class TooltipRecipeLifecycleTest {
             }
         };
         var recipes = GtceuRecipeRegistrationBatcher.prepare(source);
+        check(recipes.get(2 * limit) == values.get(2 * limit) && recipes.get(limit) == values.get(limit),
+            "identity at chunk boundaries");
         List<Integer> seen = new ArrayList<>();
         int count = GtceuRecipeRegistrationBatcher.forEachBatch(recipes, batch -> {
             check(batch.size() == Math.min(limit, values.size() - seen.size()), "batch size");
             seen.addAll(batch);
         });
-        check(count == 3 && seen.equals(values) && traversals[0] == 2, "one validation and one ordered pass");
+        check(count == 3 && seen.equals(values) && traversals[0] == 1, "validate and snapshot in one ordered pass");
         RuntimeException failure = new IllegalStateException("second batch failed");
         List<Integer> starts = new ArrayList<>();
         try {
@@ -206,6 +241,7 @@ public final class TooltipRecipeLifecycleTest {
             throw new AssertionError("registration error was swallowed");
         } catch (RuntimeException caught) {
             check(caught == failure && starts.equals(List.of(0, limit)), "no replay or later registration on failure");
+            check(traversals[0] == 1, "reuse only the original snapshot");
         }
     }
 

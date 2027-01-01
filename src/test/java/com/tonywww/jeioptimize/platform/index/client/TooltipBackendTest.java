@@ -84,6 +84,23 @@ public final class TooltipBackendTest {
     private static void checkSharedStorage() {
         var shared = new SharedTextStorage<Object>(new mezz.jei.core.search.suffixtree.GeneralizedSuffixTree<>());
         var plain = new mezz.jei.core.search.suffixtree.GeneralizedSuffixTree<Object>();
+        shared.reserve("orphaned translation");
+        shared.reserve("logs");
+        shared.reserve("logs");
+        shared.getAllElements(values -> { throw new AssertionError("Unbound candidate enumerated"); });
+        shared.getSearchResults("orphaned", values -> { throw new AssertionError("Unbound candidate matched"); });
+        shared.put(new String("logs"), 41);
+        plain.put("logs", 41);
+        shared.put("logs", 42);
+        plain.put("logs", 42);
+        shared.put("new dynamic name", 43);
+        plain.put("new dynamic name", 43);
+        java.util.Set<Object> live = new java.util.HashSet<>();
+        shared.getAllElements(live::addAll);
+        if (shared.bound() != 1 || !found(shared, "ogs").equals(found(plain, "ogs"))
+            || !found(shared, "translation").isEmpty() || !live.equals(java.util.Set.of(41, 42, 43))) {
+            throw new AssertionError("Only a matching live name may bind a prepared posting");
+        }
         Random random = new Random(4096);
         String[] words = {"logs", "log", "minecraft:logs", "forge:logs", "Aa", "BB", "\u4e2d\u6587", "\ud83d\ude00", " ", ""};
         for (int step = 0; step < 3000; step++) {

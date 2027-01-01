@@ -285,6 +285,68 @@ public final class JeiOptFeatureFlags {
         return JeiMainThreadPluginPolicy.matches(pluginUid, configuredEntries);
     }
 
+    private static final boolean NEXT_GENERATION = !Boolean.getBoolean("jet.disableNextGeneration");
+
+    private static final boolean ENABLE_SYNC_COMPACT_RECIPE_INDEX =
+        NEXT_GENERATION && !Boolean.getBoolean("jet.disableCompactRecipeIndex");
+
+    public static boolean compactRecipeIndex() {
+        if (!ENABLE_SYNC_COMPACT_RECIPE_INDEX) {
+            return false;
+        }
+        var snapshot = JeiOptConfigSnapshot.current();
+        return snapshot != null ? snapshot.compactRecipeIndex() : !configReady() || JeiOptConfig.SYNC_COMPACT_RECIPE_INDEX.get();
+    }
+
+    private static final boolean ENABLE_ASYNC_BUDGETED_PUBLICATION =
+        NEXT_GENERATION && !Boolean.getBoolean("jet.disableBudgetedPublication");
+
+    public static boolean budgetedPublication() {
+        if (!ENABLE_ASYNC_BUDGETED_PUBLICATION) {
+            return false;
+        }
+        var snapshot = JeiOptConfigSnapshot.current();
+        return snapshot != null ? snapshot.budgetedPublication() : !configReady() || JeiOptConfig.ASYNC_BUDGETED_PUBLICATION.get();
+    }
+
+    private static final boolean ENABLE_ASYNC_FRAME_SLACK =
+        NEXT_GENERATION && !Boolean.getBoolean("jet.disableFrameSlackScheduling");
+
+    public static boolean frameSlackScheduling() {
+        if (!ENABLE_ASYNC_FRAME_SLACK) {
+            return false;
+        }
+        var snapshot = JeiOptConfigSnapshot.current();
+        return snapshot != null ? snapshot.frameSlackScheduling() : !configReady() || JeiOptConfig.ASYNC_FRAME_SLACK.get();
+    }
+
+    private static final boolean ENABLE_ASYNC_OVERLAPPED_EXTRACTION =
+        NEXT_GENERATION && !Boolean.getBoolean("jet.disableOverlappedExtraction");
+
+    public static boolean overlappedExtraction() {
+        if (!ENABLE_ASYNC_OVERLAPPED_EXTRACTION) {
+            return false;
+        }
+        var snapshot = JeiOptConfigSnapshot.current();
+        return snapshot != null ? snapshot.overlappedExtraction() : !configReady() || JeiOptConfig.ASYNC_OVERLAPPED_EXTRACTION.get();
+    }
+
+    private static final boolean ENABLE_ASYNC_PRE_SORT =
+        NEXT_GENERATION && !Boolean.getBoolean("jet.disableBackgroundSort");
+
+    public static boolean backgroundSort() {
+        if (!ENABLE_ASYNC_PRE_SORT) {
+            return false;
+        }
+        var snapshot = JeiOptConfigSnapshot.current();
+        return snapshot != null ? snapshot.backgroundSort() : !configReady() || JeiOptConfig.ASYNC_PRE_SORT.get();
+    }
+
+    public static Set<String> parallelRecipePlugins() {
+        var snapshot = JeiOptConfigSnapshot.current();
+        return NEXT_GENERATION && snapshot != null ? snapshot.parallelRecipePlugins() : Set.of();
+    }
+
     public static boolean adaptiveScheduling() {
         if (Boolean.getBoolean("jet.disableAdaptiveScheduling")) {
             return false;

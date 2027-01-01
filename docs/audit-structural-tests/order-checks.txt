@@ -1,0 +1,35 @@
+PASS sorted-key equivalence against Arrays.sort cases=217 full-reuse=10 partial=98 zero-reuse=109
+PASS first run -> missing
+PASS warm run -> hit
+PASS en_us to zh_cn -> context
+PASS zh_cn warm -> hit
+PASS forge version change -> context
+PASS neoforge version change -> context
+PASS jei version change -> context
+PASS minecraft version change -> context
+PASS justenoughthreads version change -> context
+PASS jecharacters version change -> context
+PASS backend change -> context
+PASS same backend -> hit
+PASS late read -> late
+PASS cancelled read -> cancelled
+PASS revision advance -> retired
+PASS generation advance -> retired
+PASS below row count -> size
+PASS above row count -> size
+PASS bad CRC32C -> corrupt
+PASS newer format with valid checksum -> corrupt
+PASS wrong rows with valid checksum -> corrupt
+PASS negative position with valid checksum -> dirty
+PASS overflow position with valid checksum -> dirty
+PASS cross-page duplicate with valid checksum -> dirty
+PASS oversize file -> corrupt
+PASS header without body -> corrupt
+PASS after repairs -> hit
+PASS stale file plus lock contention -> context
+PASS lock released -> context
+PASS warm after contention -> hit
+PASS cache scenarios=30 using stand-in version map, language, deterministic executor and JEI interfaces
+PASS List.sort identity ordering cases=42 rejected adversarial candidates=6
+PASS prepare/take/apply cases=8 (live, language, revision, generation, late, cancelled, clear, late-reload)
+ALL PASS

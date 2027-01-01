@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Select the complete reader/writer pair before any map is constructed. */
-final class RecipeIndexContract {
+public final class RecipeIndexContract {
     private static final String PACKAGE = "mezz/jei/library/recipes/collect/";
     private static final String RECIPES = PACKAGE + "IngredientToRecipesMap";
     private static final String INDEX = PACKAGE + "IngredientUidIndex";
@@ -20,6 +20,11 @@ final class RecipeIndexContract {
     private static final String TYPE = "Lmezz/jei/api/ingredients/IIngredientType;";
     private static final String OBJECT = "Ljava/lang/Object;";
     private static final String LIST = ")Ljava/util/List;";
+    // A bare "get" can be pinned to the compile-time JEI overload when Loom remaps the jar.
+    // Keep the selected runtime ABI and its injection descriptor identical.
+    public static final String LEGACY_GET = "(" + OBJECT + LIST;
+    public static final String EXACT_GET = "(" + TYPE + OBJECT + LIST;
+    public static final String GROUPED_GET = "(" + TYPE + OBJECT + OBJECT + LIST;
     private static final String WRITE = "(" + OBJECT + TYPE + OBJECT + ")V";
     private static final String MAP = "java/util/Map.";
     private static final String ARRAY = "java/util/ArrayList.";
@@ -38,7 +43,7 @@ final class RecipeIndexContract {
             && target.methods.size() == 5 && creates(target, OPEN_MAP)
             && calls(target, "add", "(" + OBJECT + "Ljava/util/Collection;)V", "java/util/Collection.iterator",
                 "java/util/Iterator.hasNext", "java/util/Iterator.next", MAP + "computeIfAbsent", "java/util/List.add")
-            && calls(target, "get", "(" + OBJECT + LIST, MAP + "get", EMPTY, UNMODIFIABLE)
+            && calls(target, "get", LEGACY_GET, MAP + "get", EMPTY, UNMODIFIABLE)
             && calls(target, "compact", "()V", MAP + "values", "java/util/Collection.forEach")) {
             return "Legacy";
         }
@@ -52,8 +57,7 @@ final class RecipeIndexContract {
         if (target.methods.size() == 5
             && calls(index, "get", "(" + TYPE + OBJECT + ")L" + BUCKET + ";",
                 MAP + "get", BUCKET + ".empty", BUCKET + ".empty", MAP + "getOrDefault")
-            && calls(target, "get", "(" + TYPE + OBJECT + LIST,
-            INDEX + ".get", BUCKET + ".exact", EMPTY, UNMODIFIABLE)) {
+            && calls(target, "get", EXACT_GET, INDEX + ".get", BUCKET + ".exact", EMPTY, UNMODIFIABLE)) {
             return "Exact";
         }
         if (target.methods.size() == 7 && typedWrite(index, "Grouping", "grouping")
@@ -61,7 +65,7 @@ final class RecipeIndexContract {
                 MAP + "get", BUCKET + ".empty", BUCKET + ".empty", MAP + "getOrDefault", "java/util/Objects.equals",
                 BUCKET + ".empty", MAP + "getOrDefault", BUCKET + ".exact", BUCKET + ".grouping", BUCKET + ".<init>")
             && calls(target, "addGrouping", WRITE, INDEX + ".computeGroupingIfAbsent", ARRAY + "add")
-            && calls(target, "get", "(" + TYPE + OBJECT + OBJECT + LIST, INDEX + ".get", BUCKET + ".exact",
+            && calls(target, "get", GROUPED_GET, INDEX + ".get", BUCKET + ".exact",
                 BUCKET + ".grouping", RECIPES + ".unmodifiable", BUCKET + ".grouping", BUCKET + ".exact",
                 UNMODIFIABLE, BUCKET + ".exact", ARRAY + "stream", BUCKET + ".grouping", ARRAY + "stream",
                 "java/util/stream/Stream.concat", "java/util/stream/Stream.distinct", "java/util/stream/Stream.toList")

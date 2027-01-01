@@ -1,11 +1,13 @@
 package com.tonywww.jeioptimize.core.index.client;
 
+import com.tonywww.jeioptimize.platform.diagnostics.client.StartupTrace;
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
 import com.tonywww.jeioptimize.core.runtime.JeiOptRuntimeState;
 import com.tonywww.jeioptimize.core.runtime.JeiOptStartupProgressState;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
 import com.tonywww.jeioptimize.platform.index.client.TooltipUseProfile;
+import com.tonywww.jeioptimize.platform.index.client.JecSearchBuild;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.runtime.IIngredientVisibility;
 import mezz.jei.gui.ingredients.IListElement;
@@ -88,6 +90,15 @@ public final class AsyncIngredientFilterBuilder {
         ElementPrefixParser parser,
         BooleanSupplier beforeBatch
     ) {
+        return buildBudgetedAsync(elements, hiddenStateUpdater, search, elementAppender, requestedChunkSize,
+            generation, parser, beforeBatch, null);
+    }
+
+    public static CompletableFuture<IElementSearch> buildBudgetedAsync(
+        List<? extends IListElementInfo<?>> elements, HiddenStateUpdater hiddenStateUpdater,
+        IElementSearch search, ElementAppender elementAppender, int requestedChunkSize,
+        long generation, ElementPrefixParser parser, BooleanSupplier beforeBatch, JecSearchBuild jec
+    ) {
         int chunkSize = Math.max(1, requestedChunkSize);
         int chunkCount = (elements.size() + chunkSize - 1) / chunkSize;
         CompletableFuture<IElementSearch> future = new CompletableFuture<>();
@@ -118,15 +129,16 @@ public final class AsyncIngredientFilterBuilder {
             future.completeExceptionally(failure);
             throw failure;
         }
-        if (shadow != null) {
+        if (shadow != null || jec != null) {
             future.whenComplete((result, failure) -> {
                 if (failure != null) {
-                    shadow.cancel();
+                    if (shadow != null) shadow.cancel();
+                    if (jec != null) jec.cancel();
                 }
             });
         }
         JeiOptStartupProgressState.registerBuild(generation, chunkCount, elements.size());
-        JeiOptClientTickQueue.enqueue(generation, future, new BooleanSupplier() {
+        JeiOptClientTickQueue.enqueueIndex(generation, future, "extract", new BooleanSupplier() {
             // The tick queue owns this cursor exclusively on the client thread.
             private int nextIndex;
             private final AdaptiveIndexSchedule schedule =
@@ -136,20 +148,23 @@ public final class AsyncIngredientFilterBuilder {
             @Override
             public boolean getAsBoolean() {
                 try {
-                    if (beforeBatch != null && nextIndex > 0 && nextIndex < elements.size()
+                    if (beforeBatch != null && !JeiOptClientTickQueue.inExtraFrame()
+                        && nextIndex > 0 && nextIndex < elements.size()
                         && !future.isDone() && JeiOptRuntimeState.isCurrent(generation)
                         && beforeBatch.getAsBoolean() && !JeiOptClientTickQueue.hasTimeRemaining(1_000_000L)) {
                         return false;
                     }
                     try (var phase = StartupProfile.phase("extract");
                          var batch = new IndexBatchContext(phase);
-                         var scope = tooltips == null ? null : tooltips.enter()) {
+                         var scope = tooltips == null ? null : tooltips.enter();
+                         var capture = jec == null ? null : jec.enter()) {
                         int startIndex = nextIndex;
                         if (schedule != null) {
                             schedule.begin();
                         }
                         while (nextIndex < elements.size()
                             && (shadow == null || shadow.canCapture())
+                            && (jec == null || jec.canCapture())
                             && (nextIndex == startIndex || (schedule == null
                                 ? JeiOptClientTickQueue.hasTimeRemaining() : schedule.getAsBoolean()))) {
                             if (future.isDone() || !JeiOptRuntimeState.isCurrent(generation)) {
@@ -158,11 +173,20 @@ public final class AsyncIngredientFilterBuilder {
                             }
                             int index = nextIndex++;
                             IListElementInfo<?> info = elements.get(index);
+                            long started = tooltips == null ? 0L : System.nanoTime();
                             hiddenStateUpdater.update(info.getElement());
+                            if (StartupTrace.ENABLED) {
+                                StartupTrace.visibility("initial-visibility", index, info.getElement().getTypedIngredient(),
+                                    info.getElement().isVisible());
+                            }
+                            long visible = tooltips == null ? 0L : System.nanoTime();
                             if (shadow == null) {
                                 elementAppender.add(search, info);
                             } else {
                                 shadow.add(search, info, elementAppender);
+                            }
+                            if (tooltips != null) {
+                                tooltips.added(started, visible);
                             }
                             int completed = index + 1;
                             if (completed % chunkSize == 0 || completed == elements.size()) {
@@ -174,10 +198,16 @@ public final class AsyncIngredientFilterBuilder {
                         }
                         if (phase != null) {
                             phase.count = nextIndex - startIndex;
+                            phase.frameId = JeiOptClientTickQueue.frameId();
+                            JeiOptClientTickQueue.processed(phase.count);
                         }
                     }
 
-                    if (nextIndex < elements.size()) {
+                    // complete() can synchronously install the filter or invoke listener callbacks.
+                    if (nextIndex < elements.size() || JeiOptClientTickQueue.inExtraFrame()) {
+                        return false;
+                    }
+                    if (jec != null && !jec.finish()) {
                         return false;
                     }
                     if (shadow != null && !shadow.finish(search)) {
@@ -190,6 +220,13 @@ public final class AsyncIngredientFilterBuilder {
                     future.complete(search);
                     return true;
                 } catch (RuntimeException | LinkageError e) {
+                    if (JeiOptClientTickQueue.inExtraFrame()) {
+                        JeiOptClientTickQueue.enqueue(generation, future, "index-publish", () -> {
+                            future.completeExceptionally(e);
+                            return true;
+                        });
+                        return true;
+                    }
                     future.completeExceptionally(e);
                     return true;
                 }

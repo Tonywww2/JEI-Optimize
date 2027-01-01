@@ -1,5 +1,8 @@
 package com.tonywww.jeioptimize.core.index.client;
 
+import com.tonywww.jeioptimize.platform.diagnostics.client.StartupTrace;
+import com.tonywww.jeioptimize.core.diagnostics.client.StartupProfile;
+import com.tonywww.jeioptimize.platform.index.client.TooltipUseProfile;
 import com.tonywww.jeioptimize.core.ModInfo;
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
 import com.tonywww.jeioptimize.core.index.TooltipIndexPipeline;
@@ -83,6 +86,7 @@ public final class TooltipFilterBuild {
     private int tooltipSettings = -1;
     private BooleanSupplier advancedSetting;
     private final long started = System.nanoTime();
+    private final TooltipUseProfile observations = StartupProfile.active() ? new TooltipUseProfile() : null;
 
     public TooltipFilterBuild(List<? extends IListElementInfo<?>> infos, IIngredientManager manager,
         IIngredientVisibility visibility, ElementPrefixParser parser, IElementSearch nativeSearch,
@@ -125,7 +129,7 @@ public final class TooltipFilterBuild {
         });
         JeiOptRuntimeState.track(generation, completion);
         JeiOptStartupProgressState.registerBuild(generation, infos.size(), infos.size());
-        JeiOptClientTickQueue.enqueue(generation, completion, this::step);
+        JeiOptClientTickQueue.enqueueIndex(generation, completion, "tooltip", this::step);
         return completion;
     }
 
@@ -160,6 +164,9 @@ public final class TooltipFilterBuild {
                     rebuildBeforePublication = true;
                 }
             }
+            if (JeiOptClientTickQueue.inExtraFrame() && (fallback || validating || producer.finished())) {
+                return false;
+            }
             if (fallback) {
                 if (!pipeline.completion().isDone()) {
                     waitingTicks++;
@@ -175,13 +182,22 @@ public final class TooltipFilterBuild {
                 return buildReference(false);
             }
             TooltipSnapshotProducer.Step progress;
-            if (schedule == null) {
-                progress = producer.pump(JeiOptClientTickQueue::hasTimeRemaining, this::extract);
-            } else {
-                schedule.begin();
-                progress = producer.pump(schedule, this::extract, schedule.writerBatchSize());
-                schedule.end(progress.processed(), progress.backpressured());
+            try (var phase = StartupProfile.phase("extract");
+                 var observed = observations == null ? null : observations.enter()) {
+                if (schedule == null) {
+                    progress = producer.pump(JeiOptClientTickQueue::hasTimeRemaining, this::extract);
+                } else {
+                    schedule.begin();
+                    progress = producer.pump(schedule, this::extract, schedule.writerBatchSize());
+                    schedule.end(progress.processed(), progress.backpressured());
+                }
+                if (phase != null) {
+                    phase.count = progress.processed();
+                    phase.frameId = JeiOptClientTickQueue.frameId();
+                    phase.detail = progress.backpressured() ? "tooltip-backpressure" : "tooltip";
+                }
             }
+            JeiOptClientTickQueue.processed(progress.processed());
             maxElementsPerTick = Math.max(maxElementsPerTick, progress.processed());
             if (progress.backpressured()) {
                 backpressureYields++;
@@ -190,6 +206,9 @@ public final class TooltipFilterBuild {
                 if (progress.processed() == 0) {
                     waitingTicks++;
                 }
+                return false;
+            }
+            if (JeiOptClientTickQueue.inExtraFrame()) {
                 return false;
             }
             pipeline.completion().join();
@@ -225,9 +244,15 @@ public final class TooltipFilterBuild {
             throw new java.util.concurrent.CancellationException();
         }
         IListElementInfo<?> info = infos.get(ordinal);
+        long before = observations == null ? 0 : System.nanoTime();
         hiddenState.update(info.getElement());
+        long visible = observations == null ? 0 : System.nanoTime();
+        if (StartupTrace.ENABLED) {
+            StartupTrace.visibility("initial-visibility", ordinal, info.getElement().getTypedIngredient(), info.getElement().isVisible());
+        }
         TooltipCaptureContext capture = TooltipCaptureContext.suppress(info, ordinal);
         addMeasured(nativeSearch, info, capture, false);
+        if (observations != null) observations.added(before, visible);
         if (capture.failed() || capture.snapshot() == null) {
             throw new IllegalStateException("Incomplete tooltip capture");
         }
@@ -284,6 +309,7 @@ public final class TooltipFilterBuild {
             hiddenState.update(info.getElement());
             addMeasured(reference, info, TooltipCaptureContext.replay(info, referenceCursor, cache.get(referenceCursor)), true);
             referenceCursor++;
+            JeiOptClientTickQueue.processed(1);
             processed = true;
         }
         if (referenceCursor < infos.size()) {
@@ -389,6 +415,7 @@ public final class TooltipFilterBuild {
             cancel();
             return;
         }
+        if (observations != null) observations.report();
         TooltipIndexPipeline.Metrics metrics = pipeline.metrics();
         int ingredientCount = infos.size();
         long cacheHits = cache.hits();

@@ -139,7 +139,7 @@ public abstract class JeiLoadingOverlayMixin {
             return;
         }
 
-        int filledWidth = (int) Math.round(barWidth * progress.fraction());
+        int filledWidth = (int) Math.round(barWidth * progress.displayFraction());
         if (filledWidth > 0) {
             guiGraphics.fill(barX, barY + 1, barX + filledWidth, barY + BAR_HEIGHT, 0xFFE6A23C);
         }

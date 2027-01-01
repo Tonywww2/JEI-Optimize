@@ -1,0 +1,13 @@
+run,phase,log_outer_ms,callbacks,client_callbacks,jfr_body_ms,client_body_ms,outer_minus_bodies_ms
+sdbf-after,Registering item subtypes,1954,96,1,151.5,0.0,1802.5
+sdbf-after,Registering ingredients,3146,96,2,2029.3,1957.8,1116.7
+sdbf-after,Registering categories,5049,96,96,657.9,657.9,4391.1
+sdbf-after,Registering recipes,8383,96,3,7757.1,760.1,625.9
+atm9-after,Registering item subtypes,2888,160,4,81.4,2.5,2806.6
+atm9-after,Registering ingredients,6261,160,5,5730.3,5695.3,530.7
+atm9-after,Registering categories,3777,160,4,3733.2,43.4,43.8
+atm9-after,Registering recipes,46600,160,6,46541.2,135.6,58.8
+atm11-after,Registering item subtypes,413.7,101,2,60.3,3.9,353.4
+atm11-after,Registering ingredients,3439,101,3,1300.5,1271.3,2138.5
+atm11-after,Registering categories,2290,101,101,461.7,461.7,1828.3
+atm11-after,Registering recipes,12300,101,4,12240.4,448.2,59.6

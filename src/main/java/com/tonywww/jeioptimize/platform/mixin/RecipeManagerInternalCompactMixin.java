@@ -1,6 +1,7 @@
 package com.tonywww.jeioptimize.platform.mixin;
 
 import com.tonywww.jeioptimize.core.config.JeiOptFeatureFlags;
+import com.tonywww.jeioptimize.core.recipe.client.RecipeIndexCompaction;
 import com.tonywww.jeioptimize.core.runtime.client.JeiOptClientTickQueue;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -26,7 +27,7 @@ public abstract class RecipeManagerInternalCompactMixin {
         callbackInfo.cancel();
         // compact() trims the very recipe lists JEI keeps serving queries from, so it has to stay on
         // the main thread. Running it from a client tick still keeps it off the blocking JEI start.
-        JeiOptClientTickQueue.enqueue(this::jeiOptimize$runCompact);
+        JeiOptClientTickQueue.enqueue(new RecipeIndexCompaction(this::jeiOptimize$runCompact));
     }
 
     private void jeiOptimize$runCompact() {

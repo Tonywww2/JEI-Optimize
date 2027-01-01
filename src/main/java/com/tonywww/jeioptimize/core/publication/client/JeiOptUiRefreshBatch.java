@@ -11,7 +11,7 @@ public final class JeiOptUiRefreshBatch {
     private final IdentityHashMap<Object, Boolean> owners = new IdentityHashMap<>();
     private final List<Runnable> pending = new ArrayList<>();
 
-    private JeiOptUiRefreshBatch() {}
+    JeiOptUiRefreshBatch() {}
 
     public static boolean defer(Object owner, Runnable refresh) {
         JeiOptUiRefreshBatch batch = CURRENT.get();
@@ -43,19 +43,31 @@ public final class JeiOptUiRefreshBatch {
             return 0;
         }
         JeiOptUiRefreshBatch batch = new JeiOptUiRefreshBatch();
-        CURRENT.set(batch);
+        batch.within(action);
+        return batch.flush(currentGeneration);
+    }
+
+    /** A single owner map survives all slices. Never intercept unrelated UI events between slices. */
+    void within(Runnable action) {
+        if (CURRENT.get() != null) {
+            throw new IllegalStateException("Another startup batch is active");
+        }
+        CURRENT.set(this);
         try {
             action.run();
         } catch (RuntimeException | Error failure) {
-            batch.pending.clear();
+            pending.clear();
+            owners.clear();
             throw failure;
         } finally {
             CURRENT.remove();
-            batch.owners.clear();
         }
-        int count = batch.pending.size();
+    }
+
+    int flush(BooleanSupplier currentGeneration) {
+        int count = pending.size();
         try {
-            for (Runnable refresh : batch.pending) {
+            for (Runnable refresh : pending) {
                 if (!currentGeneration.getAsBoolean()) {
                     throw new CancellationException("Stale JEI layout batch");
                 }
@@ -63,7 +75,8 @@ public final class JeiOptUiRefreshBatch {
             }
             return count;
         } finally {
-            batch.pending.clear();
+            owners.clear();
+            pending.clear();
         }
     }
 }

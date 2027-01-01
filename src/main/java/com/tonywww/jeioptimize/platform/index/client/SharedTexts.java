@@ -17,20 +17,36 @@ public final class SharedTexts<T> {
     static final class Elements<T> {
         private List<T> values;
 
-        private Elements(T first) {
+        private Elements() {
+            values = List.of();
+        }
+
+        Elements(T first) {
             values = List.of(first);
         }
 
         private void add(T value) {
+            if (values.isEmpty()) {
+                values = List.of(value);
+                return;
+            }
             if (values.size() == 1) {
                 values = new ArrayList<>(values);
             }
             values.add(value);
         }
+
+        private void send(Consumer<Collection<T>> receiver) {
+            if (!values.isEmpty()) {
+                receiver.accept(values);
+            }
+        }
     }
 
     private final Map<String, Elements<T>> texts = new HashMap<>();
     private int links;
+    private int reserved;
+    private int bound;
 
     /** Storages known to keep elements without looking at them: JEI's own and those of Just Enough Characters. */
     public static boolean supports(Object storage) {
@@ -42,27 +58,56 @@ public final class SharedTexts<T> {
         };
     }
 
-    void put(String text, T value, BiConsumer<String, Elements<T>> storage) {
-        links++;
+    /** An empty posting is never observable, including through an all-elements query. */
+    void reserve(String text, BiConsumer<String, Elements<T>> storage) {
+        if (!text.isEmpty() && !texts.containsKey(text)) {
+            Elements<T> added = new Elements<>();
+            storage.accept(text, added);
+            texts.put(text, added);
+            reserved++;
+        }
+    }
+
+    int bound() {
+        return bound;
+    }
+
+    boolean hasReservations() {
+        return reserved != 0;
+    }
+
+    boolean bind(String text, T value) {
         Elements<T> known = texts.get(text);
-        if (known != null) {
-            known.add(value);
+        if (known == null) {
+            return false;
+        }
+        if (known.values.isEmpty()) {
+            bound++;
+        }
+        known.add(value);
+        links++;
+        return true;
+    }
+
+    void put(String text, T value, BiConsumer<String, Elements<T>> storage) {
+        if (bind(text, value)) {
             return;
         }
+        links++;
         Elements<T> added = new Elements<>(value);
         storage.accept(text, added);
         texts.put(text, added);
     }
 
     static <T> Consumer<Collection<Elements<T>>> expand(Consumer<Collection<T>> receiver) {
-        return found -> found.forEach(elements -> receiver.accept(elements.values));
+        return found -> found.forEach(elements -> elements.send(receiver));
     }
 
     void all(Consumer<Collection<T>> receiver) {
-        texts.values().forEach(elements -> receiver.accept(elements.values));
+        texts.values().forEach(elements -> elements.send(receiver));
     }
 
     String statistics(String storage) {
-        return "SharedTextStorage: " + texts.size() + "/" + links + " texts, " + storage;
+        return "SharedTextStorage: " + (texts.size() - reserved + bound) + "/" + links + " texts, " + storage;
     }
 }
